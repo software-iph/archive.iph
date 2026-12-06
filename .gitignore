@@ -1,0 +1,32 @@
+# Dependencies and build output
+node_modules/
+dist/
+dist-ssr/
+
+# Secrets: never commit real environment files (see server/.env.example)
+.env
+.env.*
+!.env.example
+
+# Database dumps and data backups (may contain password hashes)
+backups/
+*.sql
+*.dump
+users_backup*.json
+
+# Uploaded archive files (back these up separately, never commit)
+uploads/
+
+# Logs
+logs/
+*.log
+
+# Editor / OS files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# Claude Code local settings
+.claude/settings.local.json

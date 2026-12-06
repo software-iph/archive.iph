@@ -1,0 +1,164 @@
+import { useEffect, useRef, useState } from 'react';
+import axios from 'axios';
+import { Download, Eye, FileText, Image as ImageIcon, Paperclip, Pencil, Trash2 } from 'lucide-react';
+import Modal from './Modal';
+import {
+  API, auth, ACCEPT_FILES, MAIL_TYPE_LABEL, downloadFile, errorText, fetchFileUrl, formatDate, formatDateTime, formatSize,
+  isImage, isPdf, personName, dangerBtn, secondaryBtn, primaryBtn,
+  type ArchiveFileInfo, type ArchiveRecord,
+} from './archiveApi';
+
+type Props = {
+  record: ArchiveRecord;
+  onClose: () => void;
+  onEdit: () => void;
+  onChanged: (record: ArchiveRecord | null) => void; // null = deleted
+};
+
+const Field = ({ label, value }: { label: string; value: React.ReactNode }) => (
+  <div>
+    <dt className="text-xs font-semibold text-slate-500 mb-0.5">{label}</dt>
+    <dd className="text-sm text-slate-800 whitespace-pre-wrap" dir="auto">{value || '—'}</dd>
+  </div>
+);
+
+const RecordView = ({ record, onClose, onEdit, onChanged }: Props) => {
+  const [preview, setPreview] = useState<{ file: ArchiveFileInfo; url: string } | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const p = record.perms;
+
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview.url); }, [preview]);
+
+  const openPreview = async (file: ArchiveFileInfo) => {
+    setError('');
+    try {
+      setPreview({ file, url: await fetchFileUrl(file.id) });
+    } catch (err) {
+      setError(await errorText(err, 'تعذر فتح الملف'));
+    }
+  };
+
+  const download = async (file: ArchiveFileInfo) => {
+    setError('');
+    try { await downloadFile(file); } catch (err) { setError(await errorText(err, 'تعذر تنزيل الملف')); }
+  };
+
+  const uploadMore = async (list: FileList | null) => {
+    if (!list || list.length === 0) return;
+    setBusy(true); setError('');
+    try {
+      const data = new FormData();
+      Array.from(list).forEach(f => data.append('files', f));
+      const res = await axios.post(`${API}/records/${record.id}/files`, data, auth());
+      onChanged({ ...res.data, perms: record.perms });
+    } catch (err) {
+      setError(await errorText(err, 'تعذر رفع الملفات'));
+    } finally {
+      setBusy(false);
+      if (fileInput.current) fileInput.current.value = '';
+    }
+  };
+
+  const removeFile = async (file: ArchiveFileInfo) => {
+    if (!window.confirm(`حذف الملف "${file.originalName}"؟`)) return;
+    setError('');
+    try {
+      await axios.delete(`${API}/files/${file.id}`, auth());
+      if (preview?.file.id === file.id) setPreview(null);
+      onChanged({ ...record, files: record.files.filter(f => f.id !== file.id) });
+    } catch (err) {
+      setError(await errorText(err, 'تعذر حذف الملف'));
+    }
+  };
+
+  const removeRecord = async () => {
+    if (!window.confirm(`حذف السجل "${record.referenceNumber}"؟ سيبقى محفوظا في سجل العمليات.`)) return;
+    setError('');
+    try {
+      await axios.delete(`${API}/records/${record.id}`, auth());
+      onChanged(null);
+    } catch (err) {
+      setError(await errorText(err, 'تعذر حذف السجل'));
+    }
+  };
+
+  return (
+    <Modal title={`${record.referenceNumber} — ${record.fileName}`} onClose={onClose} wide>
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className={`px-3 py-1 rounded-full text-xs font-bold ${record.mailType === 'INCOMING' ? 'bg-sky-100 text-sky-800' : 'bg-amber-100 text-amber-800'}`}>
+            {MAIL_TYPE_LABEL[record.mailType]}
+          </span>
+          <span className="text-xs text-slate-500">المجلد: {record.folder.name}</span>
+          <div className="flex-1" />
+          {p.edit && <button className={secondaryBtn} onClick={onEdit}><Pencil className="w-4 h-4" /> تعديل</button>}
+          {p.delete && <button className={dangerBtn} onClick={removeRecord}><Trash2 className="w-4 h-4" /> حذف</button>}
+        </div>
+
+        <dl className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-slate-50 border border-slate-200 rounded-xl p-4">
+          <Field label="الجهة" value={record.party} />
+          <Field label="الرقم الإشاري" value={record.referenceNumber} />
+          <Field label="تاريخ الرسالة" value={formatDate(record.letterDate)} />
+          <div className="md:col-span-3"><Field label="الموضوع" value={record.subject} /></div>
+          <Field label="اسم المستلم" value={record.recipientName} />
+          <Field label="الوثيقة" value={record.documentInfo} />
+          <Field label="اسم الملف" value={record.fileName} />
+          <div className="md:col-span-3"><Field label="ملاحظات" value={record.notes} /></div>
+          <Field label="التاريخ (تاريخ الأرشفة)" value={formatDateTime(record.createdAt)} />
+          <Field label="أضافه" value={personName(record.createdBy)} />
+          <Field label="آخر تعديل" value={record.updatedBy ? `${personName(record.updatedBy)} — ${formatDateTime(record.updatedAt)}` : '—'} />
+        </dl>
+
+        <div>
+          <div className="flex items-center justify-between mb-2">
+            <h4 className="font-bold text-iph-burgundy">الملفات ({record.files.length})</h4>
+            {p.edit && (
+              <>
+                <input ref={fileInput} type="file" multiple accept={ACCEPT_FILES} className="hidden" onChange={e => uploadMore(e.target.files)} />
+                <button className={primaryBtn} disabled={busy} onClick={() => fileInput.current?.click()}>
+                  <Paperclip className="w-4 h-4" /> {busy ? 'جار الرفع...' : 'إضافة ملفات'}
+                </button>
+              </>
+            )}
+          </div>
+          <ul className="divide-y divide-slate-100 border border-slate-200 rounded-xl">
+            {record.files.map(f => (
+              <li key={f.id} className={`flex items-center gap-3 px-4 py-2.5 ${preview?.file.id === f.id ? 'bg-iph-gold-cream' : ''}`}>
+                {isImage(f.mimeType) ? <ImageIcon className="w-5 h-5 text-emerald-600" /> : <FileText className="w-5 h-5 text-rose-600" />}
+                <span className="flex-1 truncate text-sm font-medium" dir="auto">{f.originalName}</span>
+                <span className="text-xs text-slate-400">{formatSize(f.size)}</span>
+                {(isImage(f.mimeType) || isPdf(f.mimeType)) && (
+                  <button onClick={() => openPreview(f)} className="p-1.5 rounded hover:bg-slate-100 text-slate-600" title="عرض"><Eye className="w-4 h-4" /></button>
+                )}
+                <button onClick={() => download(f)} className="p-1.5 rounded hover:bg-slate-100 text-slate-600" title="تنزيل"><Download className="w-4 h-4" /></button>
+                {p.edit && record.files.length > 1 && (
+                  <button onClick={() => removeFile(f)} className="p-1.5 rounded hover:bg-rose-50 text-rose-600" title="حذف الملف"><Trash2 className="w-4 h-4" /></button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        {error && <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg text-sm" role="alert">{error}</div>}
+
+        {preview && (
+          <div className="border border-slate-200 rounded-xl overflow-hidden">
+            <div className="bg-slate-100 px-4 py-2 text-sm font-semibold flex justify-between">
+              <span dir="auto">{preview.file.originalName}</span>
+              <button className="text-slate-500 hover:text-slate-800" onClick={() => setPreview(null)}>إغلاق العرض</button>
+            </div>
+            {isImage(preview.file.mimeType) ? (
+              <img src={preview.url} alt={preview.file.originalName} className="max-h-[70vh] mx-auto object-contain bg-white" />
+            ) : (
+              <iframe src={preview.url} title={preview.file.originalName} className="w-full h-[70vh] bg-white" />
+            )}
+          </div>
+        )}
+      </div>
+    </Modal>
+  );
+};
+
+export default RecordView;

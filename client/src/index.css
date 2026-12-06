@@ -1,0 +1,16 @@
+@import "tailwindcss";
+
+@theme {
+  --color-iph-burgundy: #541c2c;
+  --color-iph-burgundy-hover: #421220;
+  --color-iph-burgundy-active: #300a15;
+  --color-iph-gold-dark: #aa7a51;
+  --color-iph-gold-base: #d4aa80;
+  --color-iph-gold-light: #e3c4a2;
+  --color-iph-gold-cream: #fdfcf7;
+  --color-iph-bg-light: #faf8f6;
+}
+
+body {
+  @apply bg-iph-bg-light text-slate-900 dark:bg-iph-burgundy dark:text-iph-gold-light;
+}

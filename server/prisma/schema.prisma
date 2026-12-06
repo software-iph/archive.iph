@@ -1,0 +1,143 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Board of Directors mail archive (أرشيف بريد مجلس الإدارة) — standalone system.
+
+enum Role {
+  USER
+  ADMIN
+}
+
+model User {
+  id                Int                @id @default(autoincrement())
+  name              String?
+  email             String             @unique
+  password          String
+  role              Role               @default(USER)
+  isActive          Boolean            @default(true)
+  // Who created this account (the main admin or a folder owner)
+  createdById       Int?
+  createdBy         User?              @relation("UserCreatedBy", fields: [createdById], references: [id])
+  createdUsers      User[]             @relation("UserCreatedBy")
+  ownedFolders      ArchiveFolder[]    @relation("FolderOwner")
+  createdFolders    ArchiveFolder[]    @relation("FolderCreator")
+  folderPermissions FolderPermission[]
+  createdRecords    ArchiveRecord[]    @relation("RecordCreator")
+  updatedRecords    ArchiveRecord[]    @relation("RecordUpdater")
+  deletedRecords    ArchiveRecord[]    @relation("RecordDeleter")
+  uploadedFiles     ArchiveFile[]
+  archiveLogs       ArchiveLog[]       @relation("LogActor")
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+}
+
+
+enum MailType {
+  INCOMING // وارد
+  OUTGOING // صادر
+}
+
+model ArchiveFolder {
+  id          Int                @id @default(autoincrement())
+  name        String
+  parentId    Int?
+  parent      ArchiveFolder?     @relation("FolderTree", fields: [parentId], references: [id])
+  children    ArchiveFolder[]    @relation("FolderTree")
+  // Owner of the whole folder tree (copied from the main folder to every subfolder)
+  ownerId     Int
+  owner       User               @relation("FolderOwner", fields: [ownerId], references: [id])
+  createdById Int
+  createdBy   User               @relation("FolderCreator", fields: [createdById], references: [id])
+  permissions FolderPermission[]
+  records     ArchiveRecord[]
+  deletedAt   DateTime?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  @@index([parentId])
+  @@index([ownerId])
+}
+
+// Permission of one user on one folder (also applies to its subfolders)
+model FolderPermission {
+  id        Int           @id @default(autoincrement())
+  folderId  Int
+  folder    ArchiveFolder @relation(fields: [folderId], references: [id], onDelete: Cascade)
+  userId    Int
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  canView   Boolean       @default(true)
+  canAdd    Boolean       @default(false)
+  canEdit   Boolean       @default(false)
+  canDelete Boolean       @default(false)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@unique([folderId, userId])
+}
+
+model ArchiveRecord {
+  id              Int           @id @default(autoincrement())
+  folderId        Int
+  folder          ArchiveFolder @relation(fields: [folderId], references: [id])
+  mailType        MailType // نوع البريد
+  party           String // الجهة
+  referenceNumber String // الرقم الإشاري (unique among non-deleted records)
+  subject         String // الموضوع
+  notes           String? // ملاحظات
+  letterDate      DateTime // تاريخ الرسالة
+  recipientName   String? // اسم المستلم
+  documentInfo    String? // الوثيقة
+  fileName        String // اسم الملف
+  files           ArchiveFile[]
+  createdById     Int
+  createdBy       User          @relation("RecordCreator", fields: [createdById], references: [id])
+  updatedById     Int?
+  updatedBy       User?         @relation("RecordUpdater", fields: [updatedById], references: [id])
+  deletedAt       DateTime?
+  deletedById     Int?
+  deletedBy       User?         @relation("RecordDeleter", fields: [deletedById], references: [id])
+  createdAt       DateTime      @default(now()) // التاريخ
+  updatedAt       DateTime      @updatedAt
+
+  @@index([folderId])
+  @@index([referenceNumber])
+}
+
+model ArchiveFile {
+  id           Int           @id @default(autoincrement())
+  recordId     Int
+  record       ArchiveRecord @relation(fields: [recordId], references: [id])
+  originalName String
+  storedName   String        @unique
+  mimeType     String
+  size         Int
+  uploadedById Int
+  uploadedBy   User          @relation(fields: [uploadedById], references: [id])
+  deletedAt    DateTime?
+  createdAt    DateTime      @default(now())
+
+  @@index([recordId])
+}
+
+// Every archive action. Never edited or deleted.
+model ArchiveLog {
+  id         Int      @id @default(autoincrement())
+  userId     Int?
+  user       User?    @relation("LogActor", fields: [userId], references: [id])
+  action     String
+  entityType String
+  entityId   Int?
+  // Owner of the folder tree / user the action belongs to, so owners see their own log
+  ownerId    Int?
+  details    Json?
+  createdAt  DateTime @default(now())
+
+  @@index([ownerId])
+  @@index([createdAt])
+}
