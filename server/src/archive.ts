@@ -320,7 +320,7 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
 
   // ---------- users (created by owners) ----------
   const userSelect = {
-    id: true, name: true, email: true, role: true, isActive: true, createdById: true, createdAt: true,
+    id: true, name: true, email: true, role: true, isActive: true, createdById: true, createdAt: true, totpEnabled: true,
   } as const;
 
   app.get(`${R}/users`, authenticate, handle(async (req, res) => {
@@ -348,6 +348,21 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     });
     await log(user.id, "USER_CREATE", "user", created.id, user.id, { name, email, role: created.role });
     res.json(created);
+  }));
+
+  // Main admin: reset the authenticator for someone who lost their phone.
+  // They will scan a new QR code at their next sign-in.
+  app.post(`${R}/users/:id/reset-mfa`, authenticate, handle(async (req, res) => {
+    const user: SessionUser = req.user;
+    ensure(user.role === "ADMIN", "فقط مدير النظام يمكنه إعادة ضبط التحقق بخطوتين");
+    const id = Number(req.params.id);
+    const target = await prisma.user.findUnique({ where: { id } });
+    if (!target) throw new HttpError(404, "المستخدم غير موجود");
+    const updated = await prisma.user.update({
+      where: { id }, data: { totpEnabled: false, totpSecret: null, totpLastStep: null }, select: userSelect,
+    });
+    await log(user.id, "MFA_RESET", "user", id, target.createdById ?? user.id, { email: target.email });
+    res.json(updated);
   }));
 
   app.put(`${R}/users/:id`, authenticate, handle(async (req, res) => {

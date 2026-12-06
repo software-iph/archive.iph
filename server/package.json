@@ -7,6 +7,7 @@
     "dev": "nodemon --watch src --ext ts --exec tsx src/index.ts",
     "start": "tsx src/index.ts",
     "create-admin": "tsx scripts/create-admin.ts",
+    "reset-mfa": "tsx scripts/reset-mfa.ts",
     "db:push": "prisma db push"
   },
   "keywords": [],
@@ -20,7 +21,8 @@
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "jsonwebtoken": "^9.0.3",
-    "multer": "^2.5.0"
+    "multer": "^2.5.0",
+    "qrcode": "^1.5.4"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
@@ -29,6 +31,7 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/multer": "^2.3.0",
     "@types/node": "^26.0.0",
+    "@types/qrcode": "^1.5.6",
     "nodemon": "^3.1.14",
     "prisma": "^5.22.0",
     "ts-node": "^10.9.2",

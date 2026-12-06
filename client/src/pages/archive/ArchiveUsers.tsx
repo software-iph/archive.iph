@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Pencil, UserPlus } from 'lucide-react';
+import { ArrowRight, Pencil, ShieldCheck, ShieldOff, UserPlus } from 'lucide-react';
 import Modal from './Modal';
 import {
   API, auth, errorText, formatDate, inputClass, labelClass, primaryBtn, secondaryBtn,
@@ -36,6 +36,16 @@ const ArchiveUsers = () => {
     }
   };
 
+  const resetMfa = async (u: ArchiveUser) => {
+    if (!window.confirm(`إعادة ضبط التحقق بخطوتين للمستخدم ${u.name || u.email}؟\nسيطلب منه مسح رمز QR جديد في الدخول القادم.`)) return;
+    try {
+      await axios.post(`${API}/users/${u.id}/reset-mfa`, {}, auth());
+      load();
+    } catch (err) {
+      setError(await errorText(err, 'تعذر إعادة ضبط التحقق بخطوتين'));
+    }
+  };
+
   return (
     <div dir="rtl" className="max-w-5xl mx-auto px-4 py-6">
       <Link to="/" className="inline-flex items-center gap-1 text-sm font-medium text-seal-text hover:text-ink hover:underline underline-offset-4 mb-5 min-h-8"><ArrowRight className="w-4 h-4" aria-hidden="true" /> العودة إلى الأرشيف</Link>
@@ -59,13 +69,14 @@ const ArchiveUsers = () => {
               <th className="p-3 text-right">البريد الإلكتروني</th>
               <th className="p-3 text-right">الدور</th>
               <th className="p-3 text-right">الحالة</th>
+              <th className="p-3 text-right">التحقق بخطوتين</th>
               <th className="p-3 text-right">تاريخ الإنشاء</th>
               <th className="p-3" />
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {users.length === 0 ? (
-              <tr><td colSpan={6} className="p-10 text-center text-slate-400">لا يوجد مستخدمون بعد</td></tr>
+              <tr><td colSpan={7} className="p-10 text-center text-slate-400">لا يوجد مستخدمون بعد</td></tr>
             ) : users.map(u => (
               <tr key={u.id} className={u.isActive ? '' : 'bg-slate-50 text-slate-400'}>
                 <td className="p-3 font-medium">{u.name || '—'}</td>
@@ -80,12 +91,24 @@ const ArchiveUsers = () => {
                     {u.isActive ? 'فعال' : 'موقوف'}
                   </span>
                 </td>
+                <td className="p-3">
+                  {u.totpEnabled ? (
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700"><ShieldCheck className="w-4 h-4" aria-hidden="true" /> مفعل</span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-xs text-text-muted"><ShieldOff className="w-4 h-4" aria-hidden="true" /> غير مفعل</span>
+                  )}
+                </td>
                 <td className="p-3">{formatDate(u.createdAt)}</td>
                 <td className="p-3 text-left whitespace-nowrap">
                   <button className="p-1.5 rounded hover:bg-slate-100 text-slate-600" title="تعديل" onClick={() => setEditing(u)}><Pencil className="w-4 h-4" /></button>
                   <button className="text-xs font-semibold mr-2 px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-50" onClick={() => toggleActive(u)}>
                     {u.isActive ? 'إيقاف' : 'تفعيل'}
                   </button>
+                  {isAdmin && u.totpEnabled && (
+                    <button className="text-xs font-semibold mr-2 px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-50" onClick={() => resetMfa(u)} title="للمستخدم الذي فقد هاتفه">
+                      إعادة ضبط التحقق
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}

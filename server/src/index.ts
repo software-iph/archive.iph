@@ -8,6 +8,7 @@ import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { registerArchiveRoutes } from "./archive";
+import { registerMfa } from "./mfa";
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) {
@@ -25,6 +26,17 @@ app.use(express.json());
 
 const prisma = new PrismaClient();
 
+// A full session. "mfa: true" means the user passed the authenticator step.
+const issueSession = (user: { id: number; role: string; name: string | null; email: string }, mfa = true) => ({
+  token: jwt.sign({ id: user.id, role: user.role, mfa }, JWT_SECRET, { expiresIn: TOKEN_TTL_SECONDS }),
+  user: { id: user.id, name: user.name, email: user.email, role: user.role },
+});
+
+const mfa = registerMfa(app, prisma, JWT_SECRET, user => {
+  archiveLog(user.id, "LOGIN", "user", user.id, (user as any).createdById ?? user.id, { email: user.email, mfa: true });
+  return issueSession(user);
+}, () => archiveLog);
+
 // Verifies the token and reloads the user, so disabled accounts are refused at once.
 const authenticate = async (req: any, res: any, next: any) => {
   const token = req.header("Authorization")?.replace("Bearer ", "");
@@ -32,12 +44,16 @@ const authenticate = async (req: any, res: any, next: any) => {
   let payload: any;
   try {
     payload = jwt.verify(token, JWT_SECRET);
-    if (typeof payload !== "object" || !payload.exp) throw new Error("no expiry");
+    if (typeof payload !== "object" || !payload.exp || payload.purpose) throw new Error("not a session token");
   } catch {
     return res.status(401).json({ error: "انتهت الجلسة، سجل الدخول مرة أخرى" });
   }
   const user = await prisma.user.findUnique({ where: { id: Number(payload.id) }, select: { id: true, role: true, isActive: true } });
   if (!user || !user.isActive) return res.status(401).json({ error: "الحساب غير موجود أو موقوف" });
+  // Admins and folder owners must have passed the authenticator step (e.g. someone who became an owner after signing in).
+  if (payload.mfa !== true && (await mfa.requiresMfa(user))) {
+    return res.status(401).json({ error: "يجب تفعيل التحقق بخطوتين. سجل الدخول مرة أخرى", code: "MFA_REQUIRED" });
+  }
   req.user = user;
   next();
 };
@@ -51,9 +67,12 @@ app.post("/api/auth/login", async (req, res) => {
       return res.status(400).json({ error: "البريد الإلكتروني أو كلمة المرور غير صحيحة" });
     }
     if (!user.isActive) return res.status(403).json({ error: "هذا الحساب موقوف" });
-    const token = jwt.sign({ id: user.id, role: user.role }, JWT_SECRET, { expiresIn: TOKEN_TTL_SECONDS });
+    // Admins and folder owners continue to the authenticator step.
+    if (await mfa.requiresMfa(user)) {
+      return res.json({ mfa: user.totpEnabled ? "verify" : "setup", mfaToken: mfa.mfaTokenFor(user.id) });
+    }
     archiveLog(user.id, "LOGIN", "user", user.id, user.createdById ?? user.id, { email: user.email });
-    res.json({ token, user: { id: user.id, name: user.name, email: user.email, role: user.role } });
+    res.json(issueSession(user, false));
   } catch (e) {
     console.error(e);
     res.status(500).json({ error: "فشل تسجيل الدخول" });

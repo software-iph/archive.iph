@@ -49,12 +49,15 @@ export type ArchiveUser = {
   isActive: boolean;
   createdById: number | null;
   createdAt: string;
+  totpEnabled: boolean;
 };
 
 export const MAIL_TYPE_LABEL: Record<string, string> = { INCOMING: 'وارد', OUTGOING: 'صادر' };
 
 export const ACTION_LABEL: Record<string, string> = {
   LOGIN: 'تسجيل دخول',
+  MFA_ENABLE: 'تفعيل التحقق بخطوتين',
+  MFA_RESET: 'إعادة ضبط التحقق بخطوتين',
   FOLDER_CREATE: 'إنشاء مجلد',
   FOLDER_RENAME: 'إعادة تسمية مجلد',
   FOLDER_OWNER_CHANGE: 'تغيير مالك المجلد',

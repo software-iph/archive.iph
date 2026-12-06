@@ -21,6 +21,11 @@ model User {
   password          String
   role              Role               @default(USER)
   isActive          Boolean            @default(true)
+  // Two-step sign-in with an authenticator app (Google Authenticator).
+  // Required for the main admin and every folder owner.
+  totpSecret        String? // encrypted; set during setup
+  totpEnabled       Boolean            @default(false)
+  totpLastStep      Int? // last accepted 30-second step, so a code cannot be used twice
   // Who created this account (the main admin or a folder owner)
   createdById       Int?
   createdBy         User?              @relation("UserCreatedBy", fields: [createdById], references: [id])
