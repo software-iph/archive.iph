@@ -42,8 +42,9 @@
   --color-slate-800: #33271f;
   --color-slate-900: #2a1d18;
 
-  --font-sans: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif;
-  --font-serif: "Noto Naskh Arabic Variable", "Noto Naskh Arabic", "Traditional Arabic", serif;
+  /* Cairo for all text (self-hosted, works without internet); headings use it too */
+  --font-sans: "Cairo Variable", "Cairo", "Segoe UI", Tahoma, system-ui, sans-serif;
+  --font-serif: "Cairo Variable", "Cairo", "Segoe UI", Tahoma, sans-serif;
 }
 
 @layer base {
