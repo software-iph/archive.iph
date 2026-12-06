@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
-import { Archive, FilePlus2, FolderPlus, Paperclip, Search, Settings } from 'lucide-react';
+import { Archive, FilePlus2, FileSearch, FileSpreadsheet, FolderPlus, Paperclip, Search, Settings } from 'lucide-react';
 import FolderTree from './FolderTree';
 import RecordForm from './RecordForm';
 import RecordView from './RecordView';
 import FolderSettings from './FolderSettings';
+import DateInput from './DateInput';
 import Modal from './Modal';
 import {
   API, auth, MAIL_TYPE_LABEL, errorText, formatDate, inputClass, labelClass, personName, primaryBtn, secondaryBtn, stampClass,
@@ -73,6 +74,32 @@ const ArchivePage = () => {
   useEffect(() => { setPage(1); }, [selectedId, filters, includeSub]);
 
   const afterRecordChange = () => { loadRecords(); loadFolders(); };
+
+  // Download the records that match the current folder, search and filters as an Excel file.
+  const [exporting, setExporting] = useState(false);
+  const exportExcel = async () => {
+    if (!selectedId) return;
+    setExporting(true);
+    setError('');
+    try {
+      const params = new URLSearchParams({ folderId: String(selectedId) });
+      if (includeSub) params.set('recursive', '1');
+      Object.entries(filters).forEach(([k, v]) => { if (v) params.set(k, v); });
+      const res = await axios.get(`${API}/records/export?${params}`, { ...auth(), responseType: 'blob' });
+      const url = URL.createObjectURL(res.data);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `أرشيف_${selected?.name || 'السجلات'}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch (err) {
+      setError(await errorText(err, 'تعذر تصدير الملف'));
+    } finally {
+      setExporting(false);
+    }
+  };
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const setFilter = (k: keyof typeof filters) => (e: { target: { value: string } }) => setFilters({ ...filters, [k]: e.target.value });
 
@@ -81,7 +108,7 @@ const ArchivePage = () => {
       <div className="flex flex-wrap items-end gap-4 mb-7">
         <div className="flex-1 min-w-0">
           <p className="text-xs font-semibold text-seal-text mb-1">سجل البريد الرسمي</p>
-          <h1 className="register-title text-3xl">أرشيف بريد مجلس الإدارة</h1>
+          <h1 className="register-title text-3xl">أرشيف البريد</h1>
           <p className="text-sm text-text-muted mt-2">البريد الوارد والصادر مع ملفاته، مرتب في مجلدات.</p>
         </div>
         {me.isAdmin && <button className={primaryBtn} onClick={() => setNewRootOpen(true)}><FolderPlus className="w-4 h-4" /> مجلد رئيسي جديد</button>}
@@ -122,23 +149,26 @@ const ArchivePage = () => {
                   {selected.perms.add && (
                     <button className={primaryBtn} onClick={() => setFormFor({})}><FilePlus2 className="w-4 h-4" /> سجل جديد</button>
                   )}
+                  <button className={secondaryBtn} onClick={exportExcel} disabled={exporting || total === 0} title="تنزيل السجلات الظاهرة (حسب البحث والفلاتر) كملف Excel">
+                    <FileSpreadsheet className="w-4 h-4" aria-hidden="true" /> {exporting ? 'جار التصدير...' : 'تصدير Excel'}
+                  </button>
                   {selected.perms.manage && (
                     <button className={secondaryBtn} onClick={() => setSettingsOpen(true)}><Settings className="w-4 h-4" /> إعدادات المجلد</button>
                   )}
                 </div>
 
-                <div className="grid grid-cols-2 md:grid-cols-[1fr_140px_150px_150px] gap-3">
+                <div className="grid grid-cols-2 md:grid-cols-[1fr_140px_170px_170px] gap-3">
                   <div className="relative col-span-2 md:col-span-1">
                     <Search className="w-4 h-4 absolute right-3 top-3.5 text-text-muted pointer-events-none" aria-hidden="true" />
-                    <input className={`${inputClass} pr-9`} placeholder="بحث: الموضوع، الجهة، الرقم الإشاري..." aria-label="بحث" value={filters.q} onChange={setFilter('q')} />
+                    <input className={`${inputClass} pr-9`} placeholder="بحث: الموضوع، الجهة، الرقم الإشاري، أو كلمة داخل الملف..." aria-label="بحث" value={filters.q} onChange={setFilter('q')} />
                   </div>
                   <select className={inputClass} value={filters.mailType} onChange={setFilter('mailType')} aria-label="نوع البريد">
                     <option value="">كل البريد</option>
                     <option value="INCOMING">وارد</option>
                     <option value="OUTGOING">صادر</option>
                   </select>
-                  <input type="date" className={inputClass} value={filters.from} onChange={setFilter('from')} title="من تاريخ" aria-label="من تاريخ" />
-                  <input type="date" className={inputClass} value={filters.to} onChange={setFilter('to')} title="إلى تاريخ" aria-label="إلى تاريخ" />
+                  <DateInput value={filters.from} onChange={v => setFilters({ ...filters, from: v })} ariaLabel="من تاريخ" />
+                  <DateInput value={filters.to} onChange={v => setFilters({ ...filters, to: v })} ariaLabel="إلى تاريخ" />
                 </div>
                 <label className="inline-flex items-center gap-2 text-sm text-text-muted min-h-8">
                   <input type="checkbox" className="w-4 h-4 accent-iph-burgundy" checked={includeSub} onChange={e => setIncludeSub(e.target.checked)} />
@@ -177,7 +207,14 @@ const ArchivePage = () => {
                         <td><span className={stampClass(r.mailType)}>{MAIL_TYPE_LABEL[r.mailType]}</span></td>
                         <td className="font-semibold text-ink tabular-nums whitespace-nowrap" dir="auto">{r.referenceNumber}</td>
                         <td>{r.party}</td>
-                        <td className="max-w-xs"><span className="line-clamp-2">{r.subject}</span></td>
+                        <td className="max-w-xs">
+                          <span className="line-clamp-2">{r.subject}</span>
+                          {r.foundInFile && (
+                            <span className="inline-flex items-center gap-1 mt-1 text-[11px] font-semibold text-seal-text bg-iph-gold-cream border border-rule rounded px-1.5">
+                              <FileSearch className="w-3 h-3" aria-hidden="true" /> وجدت الكلمة داخل الملف
+                            </span>
+                          )}
+                        </td>
                         <td className="whitespace-nowrap tabular-nums text-text-muted">{formatDate(r.letterDate)}</td>
                         <td>{r.fileName}</td>
                         <td className="text-text-muted"><span className="inline-flex items-center gap-1 tabular-nums"><Paperclip className="w-3.5 h-3.5" aria-hidden="true" />{r.files.length}</span></td>

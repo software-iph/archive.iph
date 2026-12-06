@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
-import { Download, Eye, FileText, Image as ImageIcon, Paperclip, Pencil, Trash2 } from 'lucide-react';
+import { Download, Eye, FileText, Image as ImageIcon, Paperclip, Pencil, Printer, Trash2 } from 'lucide-react';
 import Modal from './Modal';
+import { useFileDrop } from './useFileDrop';
+import PrintRecord from './PrintRecord';
 import {
   API, auth, ACCEPT_FILES, MAIL_TYPE_LABEL, downloadFile, errorText, fetchFileUrl, formatDate, formatDateTime, formatSize,
   isImage, isPdf, personName, dangerBtn, secondaryBtn, primaryBtn,
@@ -45,6 +47,7 @@ const RecordView = ({ record, onClose, onEdit, onChanged }: Props) => {
   };
 
   const uploadMore = async (list: FileList | null) => {
+    if (busy) return;
     if (!list || list.length === 0) return;
     setBusy(true); setError('');
     try {
@@ -59,6 +62,10 @@ const RecordView = ({ record, onClose, onEdit, onChanged }: Props) => {
       if (fileInput.current) fileInput.current.value = '';
     }
   };
+
+  const { dragging, dropProps } = useFileDrop(uploadMore, record.perms.edit);
+  const [printing, setPrinting] = useState(false);
+  const stopPrinting = useCallback(() => setPrinting(false), []);
 
   const removeFile = async (file: ArchiveFileInfo) => {
     if (!window.confirm(`حذف الملف "${file.originalName}"؟`)) return;
@@ -85,6 +92,7 @@ const RecordView = ({ record, onClose, onEdit, onChanged }: Props) => {
 
   return (
     <Modal title={`${record.referenceNumber} — ${record.fileName}`} onClose={onClose} wide>
+      {printing && <PrintRecord record={record} onDone={stopPrinting} />}
       <div className="space-y-6">
         <div className="flex flex-wrap items-center gap-2">
           <span className={stampClass(record.mailType)}>
@@ -92,6 +100,7 @@ const RecordView = ({ record, onClose, onEdit, onChanged }: Props) => {
           </span>
           <span className="text-xs text-slate-500">المجلد: {record.folder.name}</span>
           <div className="flex-1" />
+          <button className={secondaryBtn} onClick={() => setPrinting(true)}><Printer className="w-4 h-4" aria-hidden="true" /> طباعة النموذج</button>
           {p.edit && <button className={secondaryBtn} onClick={onEdit}><Pencil className="w-4 h-4" /> تعديل</button>}
           {p.delete && <button className={dangerBtn} onClick={removeRecord}><Trash2 className="w-4 h-4" /> حذف</button>}
         </div>
@@ -110,7 +119,7 @@ const RecordView = ({ record, onClose, onEdit, onChanged }: Props) => {
           <Field label="آخر تعديل" value={record.updatedBy ? `${personName(record.updatedBy)} — ${formatDateTime(record.updatedAt)}` : '—'} />
         </dl>
 
-        <div>
+        <div {...dropProps} className={`rounded-xl transition-colors ${dragging ? 'ring-2 ring-seal bg-iph-gold-cream/60 p-2' : ''}`}>
           <div className="flex items-center justify-between mb-2">
             <h4 className="font-serif font-bold text-ink">الملفات ({record.files.length})</h4>
             {p.edit && (

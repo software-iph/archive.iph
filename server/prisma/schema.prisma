@@ -26,6 +26,8 @@ model User {
   totpSecret        String? // encrypted; set during setup
   totpEnabled       Boolean            @default(false)
   totpLastStep      Int? // last accepted 30-second step, so a code cannot be used twice
+  // Raised on password change, authenticator reset or disabling: older sign-ins stop working.
+  tokenVersion      Int                @default(0)
   // Who created this account (the main admin or a folder owner)
   createdById       Int?
   createdBy         User?              @relation("UserCreatedBy", fields: [createdById], references: [id])
@@ -122,6 +124,8 @@ model ArchiveFile {
   storedName   String        @unique
   mimeType     String
   size         Int
+  // Text read from PDF / Word files, used by the search. Null = not read yet.
+  textContent  String?
   uploadedById Int
   uploadedBy   User          @relation(fields: [uploadedById], references: [id])
   deletedAt    DateTime?

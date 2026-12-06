@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
+import DateInput from './DateInput';
 import {
   API, auth, ACTION_LABEL, FIELD_LABEL, MAIL_TYPE_LABEL, errorText, formatDateTime, inputClass, personName, secondaryBtn,
 } from './archiveApi';
@@ -88,8 +89,8 @@ const ArchiveLog = () => {
           <option value="">كل العمليات</option>
           {Object.entries(ACTION_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
-        <input type="date" className={inputClass} value={filters.from} onChange={setFilter('from')} aria-label="من تاريخ" title="من تاريخ" />
-        <input type="date" className={inputClass} value={filters.to} onChange={setFilter('to')} aria-label="إلى تاريخ" title="إلى تاريخ" />
+        <DateInput value={filters.from} onChange={v => setFilters({ ...filters, from: v })} ariaLabel="من تاريخ" />
+        <DateInput value={filters.to} onChange={v => setFilters({ ...filters, to: v })} ariaLabel="إلى تاريخ" />
       </div>
 
       {error && <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-sm">{error}</div>}

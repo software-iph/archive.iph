@@ -2,6 +2,8 @@ import { useRef, useState } from 'react';
 import axios from 'axios';
 import { Paperclip, Save, X } from 'lucide-react';
 import Modal from './Modal';
+import DateInput from './DateInput';
+import { useFileDrop } from './useFileDrop';
 import {
   API, auth, ACCEPT_FILES, errorText, formatDate, formatSize, inputClass, labelClass, primaryBtn, secondaryBtn,
   type ArchiveRecord, type Folder,
@@ -15,8 +17,13 @@ type Props = {
 };
 
 const today = () => new Date().toISOString().slice(0, 10);
+// Local yyyy-mm-dd of a stored date (avoids moving a day across time zones).
+const localIso = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
-// The form follows the paper layout of "أرشيف بريد مجلس الإدارة".
+// The form follows the layout of the paper archive form.
 const RecordForm = ({ folder, record, onClose, onSaved }: Props) => {
   const isEdit = !!record;
   const [form, setForm] = useState({
@@ -25,7 +32,7 @@ const RecordForm = ({ folder, record, onClose, onSaved }: Props) => {
     referenceNumber: record?.referenceNumber || '',
     subject: record?.subject || '',
     notes: record?.notes || '',
-    letterDate: record ? record.letterDate.slice(0, 10) : '',
+    letterDate: record ? localIso(record.letterDate) : '',
     recipientName: record?.recipientName || '',
     documentInfo: record?.documentInfo || '',
     fileName: record?.fileName || '',
@@ -45,10 +52,13 @@ const RecordForm = ({ folder, record, onClose, onSaved }: Props) => {
     if (fileInput.current) fileInput.current.value = '';
   };
 
+  const { dragging, dropProps } = useFileDrop(addFiles, !isEdit);
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     if (!form.mailType) return setError('اختر نوع البريد: وارد أو صادر');
+    if (!form.letterDate) return setError('اكتب تاريخ الرسالة بالشكل يوم/شهر/سنة');
     if (!isEdit && files.length === 0) return setError('أرفق ملفا واحدا على الأقل');
     setSaving(true);
     try {
@@ -71,7 +81,7 @@ const RecordForm = ({ folder, record, onClose, onSaved }: Props) => {
   };
 
   return (
-    <Modal title={isEdit ? 'تعديل سجل' : 'أرشيف بريد مجلس الإدارة — سجل جديد'} onClose={onClose} wide>
+    <Modal title={isEdit ? 'تعديل سجل' : 'سجل جديد'} onClose={onClose} wide>
       <form onSubmit={submit} className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3 bg-iph-gold-cream border border-iph-gold-light/60 rounded-lg px-4 py-2.5 text-sm">
           <span>المجلد: <b className="text-ink font-serif">{folder.name}</b></span>
@@ -120,7 +130,7 @@ const RecordForm = ({ folder, record, onClose, onSaved }: Props) => {
           <div className="space-y-4">
             <div>
               <label className={labelClass} htmlFor="letterDate">تاريخ الرسالة *</label>
-              <input id="letterDate" type="date" className={inputClass} required value={form.letterDate} onChange={set('letterDate')} />
+              <DateInput id="letterDate" required value={form.letterDate} onChange={v => setForm(f => ({ ...f, letterDate: v }))} />
             </div>
             <div>
               <label className={labelClass} htmlFor="recipient">اسم المستلم</label>
@@ -136,7 +146,7 @@ const RecordForm = ({ folder, record, onClose, onSaved }: Props) => {
             </div>
 
             {!isEdit && (
-              <div>
+              <div {...dropProps} className={`rounded-xl transition-colors ${dragging ? 'ring-2 ring-seal bg-iph-gold-cream/60' : ''}`}>
                 <span className={labelClass}>الملف (PDF، صور، Word، Excel) *</span>
                 <input ref={fileInput} type="file" multiple accept={ACCEPT_FILES} className="hidden" onChange={e => addFiles(e.target.files)} />
                 <button
@@ -144,7 +154,7 @@ const RecordForm = ({ folder, record, onClose, onSaved }: Props) => {
                   onClick={() => fileInput.current?.click()}
                   className="w-full flex items-center justify-center gap-2 min-h-12 bg-iph-gold-cream hover:bg-[#f3e7d3] text-ink font-semibold rounded-lg border-2 border-dashed border-seal transition-colors"
                 >
-                  <Paperclip className="w-4 h-4" /> إرفاق ملف
+                  <Paperclip className="w-4 h-4" aria-hidden="true" /> {dragging ? 'أفلت الملفات هنا' : 'إرفاق ملف أو اسحب الملفات إلى هنا'}
                 </button>
                 {files.length > 0 && (
                   <ul className="mt-2 space-y-1">

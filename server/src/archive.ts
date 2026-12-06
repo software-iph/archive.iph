@@ -1,4 +1,4 @@
-// Archive (أرشيف بريد مجلس الإدارة): folders, records, files, owners, users and the action log.
+// Archive (أرشيف البريد): folders, records, files, owners, users and the action log.
 import type { Express, RequestHandler } from "express";
 import { PrismaClient, Prisma, MailType } from "@prisma/client";
 import bcrypt from "bcryptjs";
@@ -6,6 +6,8 @@ import multer from "multer";
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
+import ExcelJS from "exceljs";
+import { cleanQuery, fileQuery, startTextIndexer } from "./textindex";
 
 const MIN_PASSWORD_LENGTH = 6;
 const MAX_FILE_MB = 20;
@@ -87,6 +89,9 @@ const removeUploaded = (files: Express.Multer.File[] | undefined) => {
 const storedNameOf = (f: Express.Multer.File) => path.relative(UPLOAD_ROOT, f.path).split(path.sep).join("/");
 
 export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authenticate: RequestHandler) {
+  // Reads text from PDF / Word files in the background so the search can look inside them.
+  const indexer = startTextIndexer(prisma, UPLOAD_ROOT);
+
   // ---------- helpers ----------
   const log = (
     actor: number | null, action: string, entityType: string, entityId: number | null,
@@ -359,7 +364,7 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     const target = await prisma.user.findUnique({ where: { id } });
     if (!target) throw new HttpError(404, "المستخدم غير موجود");
     const updated = await prisma.user.update({
-      where: { id }, data: { totpEnabled: false, totpSecret: null, totpLastStep: null }, select: userSelect,
+      where: { id }, data: { totpEnabled: false, totpSecret: null, totpLastStep: null, tokenVersion: { increment: 1 } }, select: userSelect,
     });
     await log(user.id, "MFA_RESET", "user", id, target.createdById ?? user.id, { email: target.email });
     res.json(updated);
@@ -386,6 +391,8 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
       changes.password = "changed";
     }
     if (typeof req.body?.isActive === "boolean") { data.isActive = req.body.isActive; changes.isActive = data.isActive; }
+    // A new password or disabling the account ends the person's open sessions.
+    if (data.password || data.isActive === false) data.tokenVersion = { increment: 1 };
 
     const updated = await prisma.user.update({ where: { id }, data, select: userSelect });
     const action = changes.isActive === false ? "USER_DISABLE" : changes.isActive === true ? "USER_ENABLE" : "USER_UPDATE";
@@ -442,29 +449,39 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     return rec;
   };
 
-  app.get(`${R}/records`, authenticate, handle(async (req, res) => {
-    const user: SessionUser = req.user;
-    const acc = await accessFor(user);
+  // Filters shared by the list, the Excel export and the summary page.
+  const recordFilter = (query: any, acc: Awaited<ReturnType<typeof accessFor>>) => {
     let folderIds: number[];
-    if (req.query.folderId) {
-      const fid = Number(req.query.folderId);
+    if (query.folderId) {
+      const fid = Number(query.folderId);
       ensure(acc.perms(fid).view);
-      folderIds = req.query.recursive === "1" ? acc.descendants(fid).filter(id => acc.perms(id).view) : [fid];
+      folderIds = query.recursive === "1" ? acc.descendants(fid).filter(id => acc.perms(id).view) : [fid];
     } else {
       folderIds = acc.visibleIds();
     }
 
     const where: Prisma.ArchiveRecordWhereInput = { deletedAt: null, folderId: { in: folderIds } };
-    const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
+    const q = typeof query.q === "string" ? cleanQuery(query.q) : "";
     if (q) {
-      where.OR = ["party", "referenceNumber", "subject", "notes", "recipientName", "documentInfo", "fileName"]
-        .map(f => ({ [f]: { contains: q, mode: "insensitive" } }));
+      where.OR = [
+        ...["party", "referenceNumber", "subject", "notes", "recipientName", "documentInfo", "fileName"]
+          .map(f => ({ [f]: { contains: q, mode: "insensitive" as const } })),
+        // words inside the attached PDF / Word files
+        { files: { some: { deletedAt: null, textContent: { contains: fileQuery(q), mode: "insensitive" as const } } } },
+      ];
     }
-    if (req.query.mailType === "INCOMING" || req.query.mailType === "OUTGOING") where.mailType = req.query.mailType;
+    if (query.mailType === "INCOMING" || query.mailType === "OUTGOING") where.mailType = query.mailType;
     const range: any = {};
-    if (req.query.from) { const d = new Date(String(req.query.from)); if (!isNaN(d.getTime())) range.gte = d; }
-    if (req.query.to) { const d = new Date(String(req.query.to)); if (!isNaN(d.getTime())) { d.setHours(23, 59, 59, 999); range.lte = d; } }
+    if (query.from) { const d = new Date(String(query.from)); if (!isNaN(d.getTime())) range.gte = d; }
+    if (query.to) { const d = new Date(String(query.to)); if (!isNaN(d.getTime())) { d.setHours(23, 59, 59, 999); range.lte = d; } }
     if (Object.keys(range).length) where.letterDate = range;
+    return { where, folderIds, q };
+  };
+
+  app.get(`${R}/records`, authenticate, handle(async (req, res) => {
+    const user: SessionUser = req.user;
+    const acc = await accessFor(user);
+    const { where, q } = recordFilter(req.query, acc);
 
     const take = Math.min(Number(req.query.limit) || 50, 200);
     const page = Math.max(Number(req.query.page) || 1, 1);
@@ -474,9 +491,138 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
         where, include: recordInclude, orderBy: [{ letterDate: "desc" }, { id: "desc" }], take, skip: (page - 1) * take,
       }),
     ]);
+    // Tell the page which results were found only inside the attached files.
+    let inFiles = new Set<number>();
+    if (q && items.length) {
+      const hits = await prisma.archiveFile.findMany({
+        where: { recordId: { in: items.map(r => r.id) }, deletedAt: null, textContent: { contains: fileQuery(q), mode: "insensitive" } },
+        select: { recordId: true },
+      });
+      inFiles = new Set(hits.map(h => h.recordId));
+    }
     res.json({
       total, page, pageSize: take,
-      items: items.map(r => ({ ...r, perms: acc.perms(r.folderId) })),
+      items: items.map(r => ({ ...r, perms: acc.perms(r.folderId), foundInFile: inFiles.has(r.id) })),
+    });
+  }));
+
+  // Excel file of the records that match the current folder, search and filters.
+  app.get(`${R}/records/export`, authenticate, handle(async (req, res) => {
+    const user: SessionUser = req.user;
+    const acc = await accessFor(user);
+    const { where } = recordFilter(req.query, acc);
+    const MAX_ROWS = 10_000;
+    const rows = await prisma.archiveRecord.findMany({
+      where, include: recordInclude, orderBy: [{ letterDate: "desc" }, { id: "desc" }], take: MAX_ROWS,
+    });
+
+    const wb = new ExcelJS.Workbook();
+    wb.creator = "IPH Archive";
+    wb.created = new Date();
+    const ws = wb.addWorksheet("السجلات", { views: [{ rightToLeft: true, state: "frozen", ySplit: 1 }] });
+    ws.columns = [
+      { header: "م", key: "n", width: 6 },
+      { header: "نوع البريد", key: "mailType", width: 11 },
+      { header: "الرقم الإشاري", key: "referenceNumber", width: 22 },
+      { header: "الجهة", key: "party", width: 26 },
+      { header: "الموضوع", key: "subject", width: 50 },
+      { header: "تاريخ الرسالة", key: "letterDate", width: 14 },
+      { header: "اسم المستلم", key: "recipientName", width: 20 },
+      { header: "الوثيقة", key: "documentInfo", width: 20 },
+      { header: "اسم الملف", key: "fileName", width: 24 },
+      { header: "ملاحظات", key: "notes", width: 36 },
+      { header: "المجلد", key: "folder", width: 24 },
+      { header: "عدد الملفات", key: "files", width: 11 },
+      { header: "أضافه", key: "createdBy", width: 20 },
+      { header: "تاريخ الأرشفة", key: "createdAt", width: 14 },
+    ];
+    rows.forEach((r, i) => ws.addRow({
+      n: i + 1,
+      mailType: r.mailType === "INCOMING" ? "وارد" : "صادر",
+      referenceNumber: r.referenceNumber,
+      party: r.party,
+      subject: r.subject,
+      letterDate: r.letterDate,
+      recipientName: r.recipientName || "",
+      documentInfo: r.documentInfo || "",
+      fileName: r.fileName,
+      notes: r.notes || "",
+      folder: r.folder.name,
+      files: r.files.length,
+      createdBy: r.createdBy?.name || r.createdBy?.email || "",
+      createdAt: r.createdAt,
+    }));
+    const header = ws.getRow(1);
+    header.font = { bold: true, color: { argb: "FFFFFFFF" } };
+    header.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF541C2C" } };
+    header.alignment = { vertical: "middle", horizontal: "right" };
+    header.height = 22;
+    ws.getColumn("letterDate").numFmt = "dd/mm/yyyy";
+    ws.getColumn("createdAt").numFmt = "dd/mm/yyyy";
+    ws.getColumn("subject").alignment = { wrapText: true, vertical: "top" };
+    ws.getColumn("notes").alignment = { wrapText: true, vertical: "top" };
+    ws.autoFilter = { from: "A1", to: "N1" };
+
+    await log(user.id, "RECORDS_EXPORT", "record", null, null, {
+      rows: rows.length, folderId: req.query.folderId ? Number(req.query.folderId) : null, q: req.query.q || null,
+    });
+    const name = `archive_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", `attachment; filename="${name}"`);
+    res.setHeader("X-Total-Rows", String(rows.length));
+    await wb.xlsx.write(res);
+    res.end();
+  }));
+
+  // Counts for the summary page: by month (last 12 months), by main folder, and totals.
+  app.get(`${R}/stats`, authenticate, handle(async (req, res) => {
+    const user: SessionUser = req.user;
+    const acc = await accessFor(user);
+    const { where, folderIds } = recordFilter({ ...req.query, recursive: "1" }, acc);
+
+    const [incoming, outgoing, files] = await Promise.all([
+      prisma.archiveRecord.count({ where: { ...where, mailType: "INCOMING" } }),
+      prisma.archiveRecord.count({ where: { ...where, mailType: "OUTGOING" } }),
+      prisma.archiveFile.count({ where: { deletedAt: null, record: where } }),
+    ]);
+
+    // Last 12 months, oldest first.
+    const start = new Date();
+    start.setDate(1); start.setHours(0, 0, 0, 0); start.setMonth(start.getMonth() - 11);
+    const recent = await prisma.archiveRecord.findMany({
+      where: { AND: [where, { letterDate: { gte: start } }] }, select: { letterDate: true, mailType: true },
+    });
+    const months: { month: string; incoming: number; outgoing: number }[] = [];
+    for (let i = 0; i < 12; i++) {
+      const d = new Date(start); d.setMonth(start.getMonth() + i);
+      months.push({ month: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`, incoming: 0, outgoing: 0 });
+    }
+    for (const r of recent) {
+      const key = `${r.letterDate.getFullYear()}-${String(r.letterDate.getMonth() + 1).padStart(2, "0")}`;
+      const m = months.find(x => x.month === key);
+      if (m) r.mailType === "INCOMING" ? m.incoming++ : m.outgoing++;
+    }
+
+    // Per top-level visible folder (records of subfolders counted in their main folder).
+    const grouped = await prisma.archiveRecord.groupBy({ by: ["folderId", "mailType"], where, _count: true });
+    const visible = new Set(folderIds);
+    const topOf = (id: number) => {
+      let f = acc.byId.get(id);
+      while (f && f.parentId && visible.has(f.parentId)) f = acc.byId.get(f.parentId);
+      return f;
+    };
+    const byFolder = new Map<number, { id: number; name: string; incoming: number; outgoing: number }>();
+    for (const g of grouped) {
+      const top = topOf(g.folderId);
+      if (!top) continue;
+      const row = byFolder.get(top.id) || { id: top.id, name: top.name, incoming: 0, outgoing: 0 };
+      if (g.mailType === "INCOMING") row.incoming += g._count; else row.outgoing += g._count;
+      byFolder.set(top.id, row);
+    }
+    res.json({
+      totals: { incoming, outgoing, records: incoming + outgoing, files },
+      months,
+      folders: [...byFolder.values()].sort((a, b) => (b.incoming + b.outgoing) - (a.incoming + a.outgoing)),
     });
   }));
 
@@ -513,6 +659,7 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
       },
       include: recordInclude,
     });
+    indexer.indexNewFiles();
     await log(user.id, "RECORD_CREATE", "record", rec.id, folder.ownerId, {
       referenceNumber: rec.referenceNumber, subject: rec.subject, folder: folder.name, files: rec.files.map(f => f.originalName),
     });
@@ -582,6 +729,7 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
         recordId: rec.id, originalName: fixFileName(f.originalname), storedName: storedNameOf(f), mimeType: f.mimetype, size: f.size, uploadedById: user.id,
       })),
     });
+    indexer.indexNewFiles();
     await log(user.id, "FILE_UPLOAD", "record", rec.id, acc.byId.get(rec.folderId)!.ownerId, {
       referenceNumber: rec.referenceNumber, files: files.map(f => fixFileName(f.originalname)),
     });

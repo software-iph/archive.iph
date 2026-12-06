@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { Link, useLocation } from 'react-router-dom';
-import { Archive, History, KeyRound, LogOut, Users } from 'lucide-react';
+import { Archive, BarChart3, History, KeyRound, LogOut, Users } from 'lucide-react';
 import { logout } from '../api';
 import Modal from '../pages/archive/Modal';
 import { API, AUTH_API, auth, errorText, inputClass, labelClass, primaryBtn, secondaryBtn } from '../pages/archive/archiveApi';
@@ -19,6 +19,7 @@ const Navbar = () => {
 
   const links = [
     { path: '/', label: 'الأرشيف', icon: Archive },
+    { path: '/summary', label: 'الملخص', icon: BarChart3 },
     ...(isOwner
       ? [
           { path: '/users', label: 'المستخدمون', icon: Users },
@@ -37,7 +38,7 @@ const Navbar = () => {
               <img src="/logo.png" alt="IPH" className="h-full w-full object-contain" />
             </span>
             <span className="hidden md:flex flex-col leading-tight border-r border-iph-gold-base/40 pr-3">
-              <span className="font-serif text-[17px] font-bold text-white">أرشيف بريد مجلس الإدارة</span>
+              <span className="font-serif text-[17px] font-bold text-white">أرشيف البريد</span>
               <span className="text-[11px] text-iph-gold-light/90">السجل الرسمي للبريد الوارد والصادر</span>
             </span>
           </Link>
@@ -86,8 +87,10 @@ const ChangePassword = ({ onClose }: { onClose: () => void }) => {
     e.preventDefault();
     if (form.newPassword !== form.confirm) return setMsg({ ok: false, text: 'كلمتا المرور غير متطابقتين' });
     try {
-      await axios.put(`${AUTH_API}/password`, { currentPassword: form.currentPassword, newPassword: form.newPassword }, auth());
-      setMsg({ ok: true, text: 'تم تغيير كلمة المرور' });
+      const res = await axios.put(`${AUTH_API}/password`, { currentPassword: form.currentPassword, newPassword: form.newPassword }, auth());
+      // Other devices are signed out; this browser keeps working with the new session.
+      if (res.data?.token) localStorage.setItem('token', res.data.token);
+      setMsg({ ok: true, text: 'تم تغيير كلمة المرور، وتم تسجيل الخروج من الأجهزة الأخرى' });
       setForm({ currentPassword: '', newPassword: '', confirm: '' });
     } catch (err) {
       setMsg({ ok: false, text: await errorText(err, 'تعذر تغيير كلمة المرور') });

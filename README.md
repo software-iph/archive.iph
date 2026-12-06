@@ -1,4 +1,4 @@
-# أرشيف بريد مجلس الإدارة — Board of Directors Mail Archive
+# أرشيف البريد — Mail Archive
 
 A standalone system (separate from the IPH Coding System): its own server, website, login and database.
 
@@ -61,6 +61,20 @@ npm run reset-mfa -- "admin@example.com"
 
 Do not change `JWT_SECRET` in `server/.env` later: the authenticator keys are encrypted with it, so everyone would have to set up the app again.
 
+## Sign-in safety
+
+- **Wrong passwords:** 5 wrong passwords for one account lock it for 10 minutes (written in **سجل العمليات**). 30 wrong tries from one computer within 15 minutes block that computer for 15 minutes. Restarting the server clears the locks.
+- **Old sessions end:** changing a password (by the user or by the admin/owner), disabling an account, or resetting the authenticator signs that account out everywhere. A user who changes their own password stays signed in on the browser they used.
+
+## Features
+
+- **Search inside files:** the search box also finds words inside attached **PDF** and **Word (.docx)** files. Results found that way are marked "وجدت الكلمة داخل الملف". Scanned PDFs (photos of paper) have no text, so they are not searched inside.
+- **Excel export:** **تصدير Excel** downloads the records shown (current folder, search and filters) as an `.xlsx` file.
+- **Print the form:** open a record → **طباعة النموذج** prints it on A4 as the archive paper form, with signature and stamp lines.
+- **Summary:** **الملخص** shows totals, incoming/outgoing by month (last 12 months) and by main folder. Each user only sees folders they can open.
+- **Dates** are shown and typed as day/month/year (e.g. `01/12/2026`); the calendar button still works.
+- **Drag and drop** files onto the new-record form or onto an open record's file list.
+
 ## On a new computer
 
 1. Install Node.js and PostgreSQL.
@@ -71,9 +85,28 @@ Do not change `JWT_SECRET` in `server/.env` later: the authenticator keys are en
 
 ## Backups
 
-Back up **both**:
-- the database `iph_archive_db` (for example with `pg_dump`)
-- the folder `server/uploads/` (the PDF and image files)
+A Windows scheduled task **"IPH Archive Backup"** runs every night at 02:00 (or at the next start if the PC was off) and saves into `backups\`:
+- `archive_db_YYYYMMDD_HHMM.dump`: the database (kept 30 days)
+- `uploads\`: a copy of all uploaded files (new files are added, nothing is removed)
+- `backup-log.txt`: what happened each night
+
+It runs only while this Windows user is signed in. Keep a copy of the `backups` folder on **another disk or computer**: a backup on the same disk is lost if that disk fails.
+
+```powershell
+# Run a backup now
+powershell -ExecutionPolicy Bypass -File "C:\Users\Muetaz layyas\Desktop\ARCHIVE-SYSTM\scripts\backup-archive.ps1"
+
+# Save backups to another drive instead (re-creates the scheduled task)
+powershell -ExecutionPolicy Bypass -File "C:\Users\Muetaz layyas\Desktop\ARCHIVE-SYSTM\scripts\install-backup-task.ps1" -BackupDir "D:\ArchiveBackups"
+```
+
+Restore a database backup (this replaces the current data):
+
+```powershell
+& "C:\Program Files\PostgreSQL\18\bin\pg_restore.exe" --clean --if-exists -d "postgresql://USER:PASSWORD@localhost:5432/iph_archive_db" "backups\archive_db_YYYYMMDD_HHMM.dump"
+```
+
+Then copy `backups\uploads\` back to `server\uploads\`.
 
 ## Plan
 

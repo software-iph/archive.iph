@@ -39,6 +39,7 @@ export type ArchiveRecord = {
   createdAt: string;
   updatedAt: string;
   perms: Perms;
+  foundInFile?: boolean; // search matched words inside an attached file
 };
 
 export type ArchiveUser = {
@@ -56,6 +57,8 @@ export const MAIL_TYPE_LABEL: Record<string, string> = { INCOMING: 'وارد', O
 
 export const ACTION_LABEL: Record<string, string> = {
   LOGIN: 'تسجيل دخول',
+  LOGIN_LOCKED: 'إيقاف الدخول بعد محاولات خاطئة',
+  RECORDS_EXPORT: 'تصدير إلى Excel',
   MFA_ENABLE: 'تفعيل التحقق بخطوتين',
   MFA_RESET: 'إعادة ضبط التحقق بخطوتين',
   FOLDER_CREATE: 'إنشاء مجلد',
@@ -94,11 +97,23 @@ export const ACCEPT_FILES = '.pdf,.jpg,.jpeg,.png,.webp,.gif,.doc,.docx,.xls,.xl
 
 export const personName = (p?: PersonRef | null) => (p ? p.name || p.email : '—');
 
-export const formatDate = (iso?: string | null) =>
-  iso ? new Date(iso).toLocaleDateString('ar-LY-u-nu-latn', { year: 'numeric', month: '2-digit', day: '2-digit' }) : '—';
+const two = (n: number) => String(n).padStart(2, '0');
 
-export const formatDateTime = (iso?: string | null) =>
-  iso ? new Date(iso).toLocaleString('ar-LY-u-nu-latn', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
+/** Day/month/year, e.g. 01/12/2026 */
+export const formatDate = (iso?: string | null) => {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '—';
+  return `${two(d.getDate())}/${two(d.getMonth() + 1)}/${d.getFullYear()}`;
+};
+
+/** Day/month/year and time, e.g. 01/12/2026 14:05 */
+export const formatDateTime = (iso?: string | null) => {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '—';
+  return `${formatDate(iso)} ${two(d.getHours())}:${two(d.getMinutes())}`;
+};
 
 export const formatSize = (bytes: number) =>
   bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(0)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;

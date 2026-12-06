@@ -5,6 +5,7 @@ import Navbar from './components/Navbar';
 import ArchivePage from './pages/archive/ArchivePage';
 import ArchiveUsers from './pages/archive/ArchiveUsers';
 import ArchiveLog from './pages/archive/ArchiveLog';
+import ArchiveSummary from './pages/archive/ArchiveSummary';
 
 function App() {
   const isAuthenticated = !!localStorage.getItem('token');
@@ -20,6 +21,7 @@ function App() {
             <Route path="/" element={signedIn(<ArchivePage />)} />
             <Route path="/users" element={signedIn(<ArchiveUsers />)} />
             <Route path="/log" element={signedIn(<ArchiveLog />)} />
+            <Route path="/summary" element={signedIn(<ArchiveSummary />)} />
             <Route path="*" element={<Navigate to="/" />} />
           </Routes>
         </main>

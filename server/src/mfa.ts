@@ -97,7 +97,7 @@ export function registerMfa(
   app: Express,
   prisma: PrismaClient,
   jwtSecret: string,
-  issueSession: (user: { id: number; role: string; name: string | null; email: string }) => any,
+  issueSession: (user: { id: number; role: string; name: string | null; email: string; tokenVersion: number }) => any,
   getLog: () => LogFn,
 ) {
   const key = keyFor(jwtSecret);

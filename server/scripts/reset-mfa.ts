@@ -19,7 +19,7 @@ const prisma = new PrismaClient();
     process.exitCode = 1;
     return;
   }
-  await prisma.user.update({ where: { id: user.id }, data: { totpEnabled: false, totpSecret: null, totpLastStep: null } });
+  await prisma.user.update({ where: { id: user.id }, data: { totpEnabled: false, totpSecret: null, totpLastStep: null, tokenVersion: { increment: 1 } } });
   await prisma.archiveLog.create({
     data: { userId: null, action: "MFA_RESET", entityType: "user", entityId: user.id, ownerId: user.createdById ?? user.id, details: { email: user.email, by: "server script" } },
   });
