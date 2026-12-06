@@ -25,20 +25,20 @@ const Login = () => {
   };
 
   return (
-    <div className="min-h-screen bg-paper flex items-center justify-center p-4 sm:p-8">
-      <div className="sheet w-full max-w-4xl overflow-hidden grid md:grid-cols-[1fr_1.05fr]">
+    <div className="min-h-screen bg-paper flex items-stretch justify-center p-3 sm:p-6">
+      <div className="sheet w-full max-w-[1500px] min-h-[calc(100vh-1.5rem)] sm:min-h-[calc(100vh-3rem)] overflow-hidden grid md:grid-cols-[1.15fr_1fr]">
         {/* Letterhead panel (right side in RTL) */}
-        <div className="ruled-ink text-white p-8 sm:p-10 flex flex-col justify-between gap-10">
+        <div className="ruled-ink text-white p-8 sm:p-14 flex flex-col justify-between gap-10">
           <div className="flex items-center gap-3">
-            <span className="bg-sheet rounded-xl p-1.5 h-16 w-16 flex items-center justify-center ring-2 ring-iph-gold-base/70">
+            <span className="bg-sheet rounded-xl p-1.5 h-20 w-20 flex items-center justify-center ring-2 ring-iph-gold-base/70">
               <img src="/logo.png" alt="IPH" className="w-full h-full object-contain" />
             </span>
           </div>
           <div>
             <p className="text-xs font-semibold text-iph-gold-base mb-2">السجل الرسمي</p>
-            <h1 className="font-serif text-3xl sm:text-4xl font-bold leading-snug">أرشيف بريد<br />مجلس الإدارة</h1>
-            <div className="w-14 h-[3px] bg-iph-gold-base rounded-full my-4" aria-hidden="true" />
-            <p className="text-iph-gold-light/90 text-sm leading-relaxed max-w-xs">
+            <h1 className="font-serif text-4xl sm:text-6xl font-bold leading-tight">أرشيف البريد</h1>
+            <div className="w-20 h-[3px] bg-iph-gold-base rounded-full my-6" aria-hidden="true" />
+            <p className="text-iph-gold-light/90 text-base sm:text-lg leading-relaxed max-w-md">
               حفظ البريد الوارد والصادر مع ملفاته ومرفقاته، في مجلدات لكل مكتب، بصلاحيات واضحة وسجل لكل عملية.
             </p>
           </div>
@@ -49,13 +49,13 @@ const Login = () => {
         </div>
 
         {/* Sign-in form */}
-        <div className="p-8 sm:p-12 flex flex-col justify-center">
-          <h2 className="register-title text-2xl mb-2">تسجيل الدخول</h2>
-          <p className="text-sm text-text-muted mb-8">أدخل بريدك الإلكتروني وكلمة المرور للوصول إلى الأرشيف.</p>
+        <div className="p-8 sm:p-16 flex flex-col justify-center">
+          <h2 className="register-title text-3xl mb-3">تسجيل الدخول</h2>
+          <p className="text-base text-text-muted mb-10">أدخل بريدك الإلكتروني وكلمة المرور للوصول إلى الأرشيف.</p>
 
           {error && <div className="bg-rose-50 border border-rose-200 text-rose-800 p-3 rounded-lg mb-6 text-sm" role="alert">{error}</div>}
 
-          <form onSubmit={handleLogin} className="space-y-5">
+          <form onSubmit={handleLogin} className="space-y-6 w-full max-w-md">
             <div>
               <label htmlFor="email" className={labelClass}>البريد الإلكتروني</label>
               <div className="relative">
@@ -78,7 +78,7 @@ const Login = () => {
               {loading ? 'جار الدخول...' : 'دخول'}
             </button>
           </form>
-          <p className="text-xs text-text-muted mt-8 pt-4 border-t border-dashed border-rule-strong">
+          <p className="text-xs text-text-muted mt-8 pt-4 border-t border-dashed border-rule-strong max-w-md">
             لا تملك حسابا؟ اطلب من مالك المجلد أو المسؤول إنشاء حساب لك.
           </p>
         </div>
