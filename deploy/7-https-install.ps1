@@ -5,9 +5,10 @@
 #
 # Checks before changing anything:
 #   - the certificate belongs to our private key (made by step 6)
-#   - it is signed by IPH-Root-CA ($CompanyRootCa) and is valid now
+#   - it is signed by the CA (-CaFile; default IPH-Root-CA = $CompanyRootCa) and is valid now
 #   - it contains archive.iph.local and 172.18.75.33
 # If IT also gives an intermediate CA certificate, pass it with -ChainFile.
+# With our own CA from step 6b:  -CaFile C:\IPH\ssl\IPH-Apps-CA.crt
 #
 # UNDO (back to plain http):
 #   powershell -ExecutionPolicy Bypass -File C:\IPH\ARCHIVE-SYSTM\deploy\7-https-install.ps1 -Undo
@@ -16,6 +17,7 @@
 param(
   [string]$CertFile = '',
   [string]$ChainFile = '',
+  [string]$CaFile = '',
   [switch]$Undo
 )
 $ErrorActionPreference = 'Stop'
@@ -61,8 +63,9 @@ if ($Undo) {
   return
 }
 
+if (-not $CaFile) { $CaFile = $CompanyRootCa }
 if (-not $CertFile) { throw 'Give the certificate from IT: -CertFile C:\IPH\ssl\iph-apps.cer' }
-foreach ($f in $OpenSsl, $key, $CertFile, $CompanyRootCa) { if (-not (Test-Path $f)) { throw "Not found: $f" } }
+foreach ($f in $OpenSsl, $key, $CertFile, $CaFile) { if (-not (Test-Path $f)) { throw "Not found: $f" } }
 
 # ---------- 1. read the certificate (PEM or DER) ----------
 Write-Step 'Checking the certificate'
@@ -81,11 +84,12 @@ if ($certPub.Trim() -ne $keyPub.Trim()) { throw 'This certificate does not belon
 Write-Ok 'belongs to our private key'
 
 # ---------- 3. signed by IPH-Root-CA, valid now ----------
-$verifyArgs = @('verify', '-CAfile', $CompanyRootCa)
+$verifyArgs = @('verify', '-CAfile', $CaFile)
 if ($ChainFile) { $verifyArgs += @('-untrusted', $ChainFile) }
 $verify = Invoke-OpenSsl ($verifyArgs + $pem)
-if ($lastCode -ne 0) { Write-Host $verify; throw 'The certificate is not signed by IPH-Root-CA, or has expired (see above). If IT gave an intermediate CA file, add -ChainFile.' }
-Write-Ok 'signed by IPH-Root-CA and valid'
+if ($lastCode -ne 0) { Write-Host $verify; throw "The certificate is not signed by $CaFile, or has expired (see above). If IT gave an intermediate CA file, add -ChainFile." }
+$caName = (New-Object Security.Cryptography.X509Certificates.X509Certificate2((Resolve-Path $CaFile).Path)).GetNameInfo('SimpleName', $false)
+Write-Ok "signed by $caName and valid"
 $dates = Invoke-OpenSsl @('x509', '-in', $pem, '-noout', '-enddate')
 Write-Ok ($dates -replace 'notAfter=', 'valid until ')
 
@@ -101,7 +105,10 @@ Write-Ok "names: $names"
 $parts = @([IO.File]::ReadAllText($pem).Trim())
 if ($ChainFile) { $parts += [IO.File]::ReadAllText((Resolve-Path $ChainFile).Path).Trim() }
 [IO.File]::WriteAllText($crt, (($parts -join "`n") + "`n"), (New-Object Text.UTF8Encoding($false)))
-Copy-Item $CompanyRootCa (Join-Path $SslDir 'IPH-Root-CA.crt') -Force
+# the CA certificate PCs must trust (public)
+$isCompanyCa = (Test-Path $CompanyRootCa) -and ((Resolve-Path $CaFile).Path -eq (Resolve-Path $CompanyRootCa).Path)
+$pcCaFile = Join-Path $SslDir $(if ($isCompanyCa) { 'IPH-Root-CA.crt' } else { Split-Path $CaFile -Leaf })
+if ((Resolve-Path $CaFile).Path -ne $pcCaFile) { Copy-Item $CaFile $pcCaFile -Force }
 Write-Ok "certificate saved: $crt"
 
 Write-Step 'Switching nginx to HTTPS'
@@ -117,5 +124,6 @@ Write-Host ''
 Write-Host 'Done. The archive is on:' -ForegroundColor Green
 Write-Host "   https://$($CertNames[0])" -ForegroundColor Green
 Write-Host "   https://${ServerIp}:5174" -ForegroundColor Green
-Write-Host 'Each PC must trust IPH-Root-CA once (see the README, "HTTPS on each PC").' -ForegroundColor Yellow
-Write-Host "The CA certificate to install on PCs: $(Join-Path $SslDir 'IPH-Root-CA.crt')" -ForegroundColor Yellow
+Write-Host "Each PC must trust $caName once (see the README, 'HTTPS on each PC')." -ForegroundColor Yellow
+Write-Host "File to install on PCs: $pcCaFile" -ForegroundColor Yellow
+Write-Host "Thumbprint: $((New-Object Security.Cryptography.X509Certificates.X509Certificate2($pcCaFile)).Thumbprint)" -ForegroundColor Yellow

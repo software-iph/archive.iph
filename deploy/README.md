@@ -126,20 +126,21 @@ The certificate is signed by the company CA **IPH-Root-CA** (the same CA as bio/
 |---|---|---|
 | 6 | Server | `6-https-request.ps1`: private key (stays on the server) + request `C:\IPH\ssl\iph-apps.csr` for archive.iph.local, coding.iph.local, 172.18.75.33 |
 | - | IT | sign the request with IPH-Root-CA, Web Server template: `certreq -submit -attrib "CertificateTemplate:WebServer" iph-apps.csr iph-apps.cer`, give back `iph-apps.cer` |
-| 7 | Server | put the file in `C:\IPH\ssl\`, then `7-https-install.ps1 -CertFile C:\IPH\ssl\iph-apps.cer`. Checks the certificate, switches nginx to HTTPS. Undo: `7-https-install.ps1 -Undo` |
+| 6b | Server | **Instead of IT:** `6b-https-own-ca.ps1` makes our own CA "IPH Apps Local CA", locked to our names only (archive/coding.iph.local, 172.18.75.33), and signs the request |
+| 7 | Server | `7-https-install.ps1 -CertFile C:\IPH\ssl\iph-apps.cer` (IT's certificate), or with our own CA add `-CaFile C:\IPH\ssl\IPH-Apps-CA.crt`. Checks the certificate, switches nginx to HTTPS. Undo: `7-https-install.ps1 -Undo` |
 
 After step 7: **https://archive.iph.local** and **https://172.18.75.33:5174**; http addresses are sent to https.
 
-**HTTPS on each PC (once per PC).** The PCs are not in a Windows domain, so each one must trust IPH-Root-CA
-once. This also makes the other iph.local sites secure. Copy `C:\IPH\ssl\IPH-Root-CA.crt` from the server
+**HTTPS on each PC (once per PC).** The PCs are not in a Windows domain, so each one must trust the CA
+once: `IPH-Apps-CA.crt` (our own CA, step 6b) or `IPH-Root-CA.crt` (company CA, also makes the other
+iph.local sites secure). Step 7 prints the file and its thumbprint. Copy the file from `C:\IPH\ssl\`
 (USB or a share), then on the PC in PowerShell as administrator:
 
 ```powershell
-Import-Certificate -FilePath "<folder>\IPH-Root-CA.crt" -CertStoreLocation Cert:\LocalMachine\Root
+Import-Certificate -FilePath "<folder>\IPH-Apps-CA.crt" -CertStoreLocation Cert:\LocalMachine\Root
 ```
 
-Check the thumbprint it prints matches the one on the server
-(`(Get-PfxCertificate C:\IPH\ssl\IPH-Root-CA.crt).Thumbprint`) before trusting it.
+Check the thumbprint it prints matches the one step 7 printed before trusting it.
 Restart the browser. Phones: open the .crt file on the phone and install it as a CA certificate
 (Android: Settings > Security > Install certificate; iPhone: install the profile, then
 Settings > General > About > Certificate Trust Settings).
