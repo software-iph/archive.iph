@@ -5,7 +5,7 @@ with local names, services that restart by themselves, a health check and nightl
 
 | Name | System | Inside the server |
 |---|---|---|
-| http://archive.iph.local or http://172.18.75.33:5174 | Mail archive | nginx -> `C:\IPH\ARCHIVE-SYSTM` (API 127.0.0.1:3002) |
+| http://172.18.75.33 (after step 8), http://172.18.75.33:5174 or http://archive.iph.local | Mail archive | nginx -> `C:\IPH\ARCHIVE-SYSTM` (API 127.0.0.1:3002) |
 | http://coding.iph.local | Coding system | nginx -> `C:\IPH\CODE-SYSTM2` (API 127.0.0.1:3001) |
 
 Not touched: Naas-FRQ-Web (IIS, 5204), BioTime, MySQL, Veeam, the IT asset app, Hyper-V.
@@ -41,6 +41,7 @@ Every script is run on the server in **PowerShell as administrator**:
 | 5 | Server | `5-install-tasks.ps1`: nightly backup + health check, runs one backup | none | see the top of the script |
 | 6 | Other PCs | test both names (sign-in with code, upload, search, export) | - | - |
 | 7 | Current PC | stop the old copies; keep them off for 2 weeks as a fallback. **Never run both** | - | start them again |
+| 8 | Server | `8-ip-port80.ps1`: http://172.18.75.33 (no port) opens the archive. Removes the address from the old IT-asset block in nginx.conf (the asset app stays on its own ports) | low | `8-ip-port80.ps1 -Undo` |
 
 Step 1 is only for moving old data. Its folder is moved by USB and holds passwords: delete it after step 2.
 
