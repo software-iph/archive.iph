@@ -118,8 +118,34 @@ The password is in `C:\IPH\ARCHIVE-SYSTM\server\.env` (DATABASE_URL). Uploaded f
 
 ---
 
-## Later
+## HTTPS
 
-- **HTTPS:** nginx already has certificates for the other names; ours can follow the same pattern.
+The certificate is signed by the company CA **IPH-Root-CA** (the same CA as bio/ossd/hr.iph.local).
+
+| # | Where | What |
+|---|---|---|
+| 6 | Server | `6-https-request.ps1`: private key (stays on the server) + request `C:\IPH\ssl\iph-apps.csr` for archive.iph.local, coding.iph.local, 172.18.75.33 |
+| - | IT | sign the request with IPH-Root-CA, Web Server template: `certreq -submit -attrib "CertificateTemplate:WebServer" iph-apps.csr iph-apps.cer`, give back `iph-apps.cer` |
+| 7 | Server | put the file in `C:\IPH\ssl\`, then `7-https-install.ps1 -CertFile C:\IPH\ssl\iph-apps.cer`. Checks the certificate, switches nginx to HTTPS. Undo: `7-https-install.ps1 -Undo` |
+
+After step 7: **https://archive.iph.local** and **https://172.18.75.33:5174**; http addresses are sent to https.
+
+**HTTPS on each PC (once per PC).** The PCs are not in a Windows domain, so each one must trust IPH-Root-CA
+once. This also makes the other iph.local sites secure. Copy `C:\IPH\ssl\IPH-Root-CA.crt` from the server
+(USB or a share), then on the PC in PowerShell as administrator:
+
+```powershell
+Import-Certificate -FilePath "<folder>\IPH-Root-CA.crt" -CertStoreLocation Cert:\LocalMachine\Root
+```
+
+Check the thumbprint it prints matches the one on the server
+(`(Get-PfxCertificate C:\IPH\ssl\IPH-Root-CA.crt).Thumbprint`) before trusting it.
+Restart the browser. Phones: open the .crt file on the phone and install it as a CA certificate
+(Android: Settings > Security > Install certificate; iPhone: install the profile, then
+Settings > General > About > Certificate Trust Settings).
+
+The health check warns 30 days before the certificate ends: run step 6 with `-Force`, have IT sign it, run step 7.
+
+## Later
 - **UPS** and BIOS "power on after power loss" on the server.
 - The IT asset app runs from the Desktop in dev mode (`npm run dev`); it could run as a service the same way.

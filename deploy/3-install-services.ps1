@@ -90,7 +90,10 @@ $conf = Join-Path $NginxDir 'conf\nginx.conf'
 if (-not (Test-Path $nginxExe)) { throw "nginx not found at $nginxExe" }
 foreach ($d in 'logs', 'temp') { New-Item -ItemType Directory -Force -Path (Join-Path $NginxDir $d) | Out-Null }
 
-Copy-Item (Join-Path $PSScriptRoot 'nginx\iph-apps.conf') (Join-Path $NginxDir 'conf\iph-apps.conf') -Force
+# HTTPS version once step 7 installed the certificate, otherwise plain http
+$confSource = if (Test-Path (Join-Path $SslDir 'iph-apps.crt')) { 'nginx\iph-apps-https.conf' } else { 'nginx\iph-apps.conf' }
+Copy-Item (Join-Path $PSScriptRoot $confSource) (Join-Path $NginxDir 'conf\iph-apps.conf') -Force
+Write-Ok "nginx site config: $confSource"
 $text = [IO.File]::ReadAllText($conf)
 if ($text -notmatch 'include\s+iph-apps\.conf\s*;') {
   Copy-Item $conf "$conf.before-iph-$(Get-Date -Format 'yyyyMMdd_HHmm')"

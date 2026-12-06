@@ -58,8 +58,17 @@ if ($pg -and $pg.Status -ne 'Running') {
   try { Start-Service $PgService } catch { Write-Log "$PgService : $($_.Exception.Message)" }
 }
 
-# Backup age (warn once an hour, not every 5 minutes)
+# Backup age and certificate expiry (warn once an hour, not every 5 minutes)
 if ((Get-Date).Minute -lt 5) {
+  $crt = Join-Path $SslDir 'iph-apps.crt'
+  if (Test-Path $crt) {
+    try {
+      $cert = New-Object Security.Cryptography.X509Certificates.X509Certificate2($crt)
+      $days = [int]($cert.NotAfter - (Get-Date)).TotalDays
+      if ($days -lt 30) { Write-Log "WARNING: the HTTPS certificate ends in $days days ($($cert.NotAfter.ToString('yyyy-MM-dd'))). Run step 6 -Force, have IT sign it, then step 7." }
+    } catch { Write-Log "certificate check: $($_.Exception.Message)" }
+  }
+
   $mark = Join-Path $BackupDir 'last-success.txt'
   if (Test-Path $mark) {
     $last = (Get-Item $mark).LastWriteTime

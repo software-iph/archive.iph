@@ -35,6 +35,13 @@ $BackupDir     = 'C:\IPH\backups'
 $BackupCopyDir = ''        # second copy on another disk or a network share, e.g. 'D:\IPH-Backups' or '\\nas\iph-backups'
 $KeepDays      = 30
 
+# HTTPS. The certificate is signed by the company CA "IPH-Root-CA" (same CA as bio/ossd/... .iph.local).
+$ServerIp      = '172.18.75.33'
+$CertNames     = @('archive.iph.local', 'coding.iph.local')     # names in the certificate (+ $ServerIp)
+$SslDir        = 'C:\IPH\ssl'                                   # iph-apps.key (private), iph-apps.crt, iph-apps.csr
+$OpenSsl       = 'C:\Program Files\Git\usr\bin\openssl.exe'     # comes with Git for Windows
+$CompanyRootCa = 'C:\nginx-1.30.2\SSL\hostercer\ca.pem'         # IPH-Root-CA certificate (public)
+
 # Logs (services, health check)
 $LogDir = 'C:\IPH\logs'
 
