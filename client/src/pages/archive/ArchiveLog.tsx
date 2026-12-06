@@ -79,11 +79,11 @@ const ArchiveLog = () => {
 
   return (
     <div dir="rtl" className="max-w-6xl mx-auto px-4 py-6">
-      <Link to="/" className="inline-flex items-center gap-1 text-sm text-iph-gold-dark hover:underline mb-4"><ArrowRight className="w-4 h-4" /> العودة إلى الأرشيف</Link>
-      <h1 className="text-2xl font-bold text-iph-burgundy">سجل العمليات</h1>
+      <Link to="/" className="inline-flex items-center gap-1 text-sm font-medium text-seal-text hover:text-ink hover:underline underline-offset-4 mb-5 min-h-8"><ArrowRight className="w-4 h-4" aria-hidden="true" /> العودة إلى الأرشيف</Link>
+      <h1 className="register-title text-3xl">سجل العمليات</h1>
       <p className="text-sm text-slate-500 mb-6">كل عملية في الأرشيف: من قام بها ومتى. لا يمكن تعديل هذا السجل أو حذفه.</p>
 
-      <div className="bg-white rounded-t-2xl border border-slate-200 border-b-0 p-4 grid grid-cols-1 md:grid-cols-3 gap-3">
+      <div className="sheet !rounded-b-none !shadow-none border-b-0 p-5 grid grid-cols-1 md:grid-cols-3 gap-3">
         <select className={inputClass} value={filters.action} onChange={setFilter('action')} aria-label="نوع العملية">
           <option value="">كل العمليات</option>
           {Object.entries(ACTION_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -94,9 +94,9 @@ const ArchiveLog = () => {
 
       {error && <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-sm">{error}</div>}
 
-      <div className="bg-white rounded-b-2xl border border-slate-200 overflow-x-auto">
-        <table className="w-full text-sm min-w-[800px]">
-          <thead className="bg-slate-50 text-slate-500 text-xs border-y border-slate-200">
+      <div className="sheet !rounded-t-none overflow-x-auto">
+        <table className="ledger min-w-[800px]">
+          <thead>
             <tr>
               <th className="p-3 text-right w-44">الوقت</th>
               <th className="p-3 text-right w-44">المستخدم</th>

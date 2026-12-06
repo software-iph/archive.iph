@@ -11,11 +11,11 @@ const Modal = ({ title, onClose, children, wide }: Props) => {
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-start justify-center bg-black/40 backdrop-blur-sm overflow-y-auto py-10 px-4" dir="rtl">
-      <div className={`bg-white rounded-2xl shadow-xl border border-slate-100 w-full ${wide ? 'max-w-5xl' : 'max-w-2xl'}`}>
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-iph-burgundy rounded-t-2xl">
-          <h3 className="text-lg font-bold text-white">{title}</h3>
-          <button onClick={onClose} className="text-iph-gold-light hover:text-white p-1 rounded" aria-label="إغلاق">
+    <div className="fixed inset-0 z-[60] flex items-start justify-center bg-[#2a1d18]/45 backdrop-blur-[2px] overflow-y-auto py-10 px-4" dir="rtl">
+      <div role="dialog" aria-modal="true" aria-label={title} className={`sheet w-full ${wide ? 'max-w-5xl' : 'max-w-2xl'}`}>
+        <div className="flex items-center justify-between gap-3 px-6 pt-5 pb-4 border-b border-rule">
+          <h3 className="register-title text-xl">{title}</h3>
+          <button onClick={onClose} className="w-10 h-10 inline-flex items-center justify-center rounded-lg text-text-muted hover:text-ink hover:bg-iph-gold-cream transition-colors" aria-label="إغلاق">
             <X className="w-5 h-5" />
           </button>
         </div>

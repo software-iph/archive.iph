@@ -5,8 +5,7 @@ import Modal from './Modal';
 import {
   API, auth, ACCEPT_FILES, MAIL_TYPE_LABEL, downloadFile, errorText, fetchFileUrl, formatDate, formatDateTime, formatSize,
   isImage, isPdf, personName, dangerBtn, secondaryBtn, primaryBtn,
-  type ArchiveFileInfo, type ArchiveRecord,
-} from './archiveApi';
+  type ArchiveFileInfo, type ArchiveRecord, stampClass } from './archiveApi';
 
 type Props = {
   record: ArchiveRecord;
@@ -88,7 +87,7 @@ const RecordView = ({ record, onClose, onEdit, onChanged }: Props) => {
     <Modal title={`${record.referenceNumber} — ${record.fileName}`} onClose={onClose} wide>
       <div className="space-y-6">
         <div className="flex flex-wrap items-center gap-2">
-          <span className={`px-3 py-1 rounded-full text-xs font-bold ${record.mailType === 'INCOMING' ? 'bg-sky-100 text-sky-800' : 'bg-amber-100 text-amber-800'}`}>
+          <span className={stampClass(record.mailType)}>
             {MAIL_TYPE_LABEL[record.mailType]}
           </span>
           <span className="text-xs text-slate-500">المجلد: {record.folder.name}</span>
@@ -113,7 +112,7 @@ const RecordView = ({ record, onClose, onEdit, onChanged }: Props) => {
 
         <div>
           <div className="flex items-center justify-between mb-2">
-            <h4 className="font-bold text-iph-burgundy">الملفات ({record.files.length})</h4>
+            <h4 className="font-serif font-bold text-ink">الملفات ({record.files.length})</h4>
             {p.edit && (
               <>
                 <input ref={fileInput} type="file" multiple accept={ACCEPT_FILES} className="hidden" onChange={e => uploadMore(e.target.files)} />

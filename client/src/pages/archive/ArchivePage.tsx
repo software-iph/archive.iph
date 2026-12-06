@@ -7,7 +7,7 @@ import RecordView from './RecordView';
 import FolderSettings from './FolderSettings';
 import Modal from './Modal';
 import {
-  API, auth, MAIL_TYPE_LABEL, errorText, formatDate, inputClass, labelClass, personName, primaryBtn, secondaryBtn,
+  API, auth, MAIL_TYPE_LABEL, errorText, formatDate, inputClass, labelClass, personName, primaryBtn, secondaryBtn, stampClass,
   type ArchiveRecord, type ArchiveUser, type Folder,
 } from './archiveApi';
 
@@ -77,23 +77,26 @@ const ArchivePage = () => {
   const setFilter = (k: keyof typeof filters) => (e: { target: { value: string } }) => setFilters({ ...filters, [k]: e.target.value });
 
   return (
-    <div dir="rtl" className="max-w-[1400px] mx-auto px-4 py-6">
-      <div className="flex flex-wrap items-center gap-3 mb-6">
-        <div className="p-3 rounded-xl bg-iph-gold-cream text-iph-gold-dark"><Archive className="w-7 h-7" /></div>
-        <div className="flex-1">
-          <h1 className="text-2xl font-bold text-iph-burgundy">أرشيف بريد مجلس الإدارة</h1>
-          <p className="text-sm text-slate-500">البريد الوارد والصادر مع ملفاته</p>
+    <div dir="rtl" className="max-w-[1400px] mx-auto px-4 sm:px-6 py-8">
+      <div className="flex flex-wrap items-end gap-4 mb-7">
+        <div className="flex-1 min-w-0">
+          <p className="text-xs font-semibold text-seal-text mb-1">سجل البريد الرسمي</p>
+          <h1 className="register-title text-3xl">أرشيف بريد مجلس الإدارة</h1>
+          <p className="text-sm text-text-muted mt-2">البريد الوارد والصادر مع ملفاته، مرتب في مجلدات.</p>
         </div>
         {me.isAdmin && <button className={primaryBtn} onClick={() => setNewRootOpen(true)}><FolderPlus className="w-4 h-4" /> مجلد رئيسي جديد</button>}
       </div>
 
-      {error && <div className="mb-4 p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg text-sm" role="alert">{error}</div>}
+      {error && <div className="mb-4 p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-lg text-sm" role="alert">{error}</div>}
 
       <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-6">
         {/* Folder tree (right side in RTL) */}
-        <aside className="bg-white rounded-2xl border border-slate-200 shadow-sm p-3 h-fit lg:sticky lg:top-20">
-          <h2 className="text-sm font-bold text-slate-500 px-2 pb-2 mb-2 border-b border-slate-100">المجلدات</h2>
-          {loading ? <p className="text-sm text-slate-400 text-center py-6">جار التحميل...</p> : (
+        <aside className="sheet p-3 h-fit lg:sticky lg:top-24" aria-label="فهرس المجلدات">
+          <div className="flex items-center justify-between px-2 pb-2.5 mb-2 border-b border-dashed border-rule-strong">
+            <h2 className="font-serif text-base font-bold text-ink">فهرس المجلدات</h2>
+            <span className="text-xs text-text-muted tabular-nums">{folders.length}</span>
+          </div>
+          {loading ? <p className="text-sm text-text-muted text-center py-6">جار التحميل...</p> : (
             <FolderTree folders={folders} selectedId={selectedId} onSelect={setSelectedId} />
           )}
         </aside>
@@ -101,17 +104,20 @@ const ArchivePage = () => {
         {/* Records */}
         <section className="min-w-0">
           {!selected ? (
-            <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center text-slate-400">
-              <Archive className="w-12 h-12 mx-auto mb-3 opacity-30" />
+            <div className="sheet p-14 text-center text-text-muted">
+              <div className="w-16 h-16 mx-auto mb-4 rounded-full border-2 border-dashed border-rule-strong flex items-center justify-center text-seal">
+                <Archive className="w-7 h-7" aria-hidden="true" />
+              </div>
               {folders.length > 0 ? 'اختر مجلدا.' : me.isAdmin ? 'لا توجد مجلدات بعد. أنشئ مجلدا رئيسيا واختر مالكه.' : 'لم يتم منحك صلاحية على أي مجلد بعد.'}
             </div>
           ) : (
             <>
-              <div className="bg-white rounded-t-2xl border border-slate-200 border-b-0 p-4 space-y-4">
+              <div className="sheet overflow-hidden">
+              <div className="p-5 space-y-4 border-b border-rule">
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="flex-1 min-w-0">
-                    <h2 className="text-lg font-bold text-slate-800 truncate">{selected.name}</h2>
-                    <p className="text-xs text-slate-500">المالك: {personName(selected.owner)}</p>
+                    <h2 className="font-serif text-xl font-bold text-ink truncate">{selected.name}</h2>
+                    <p className="text-xs text-text-muted mt-0.5">المالك: <span className="text-text">{personName(selected.owner)}</span></p>
                   </div>
                   {selected.perms.add && (
                     <button className={primaryBtn} onClick={() => setFormFor({})}><FilePlus2 className="w-4 h-4" /> سجل جديد</button>
@@ -123,8 +129,8 @@ const ArchivePage = () => {
 
                 <div className="grid grid-cols-2 md:grid-cols-[1fr_140px_150px_150px] gap-3">
                   <div className="relative col-span-2 md:col-span-1">
-                    <Search className="w-4 h-4 absolute right-3 top-3 text-slate-400" />
-                    <input className={`${inputClass} pr-9`} placeholder="بحث: الموضوع، الجهة، الرقم الإشاري..." value={filters.q} onChange={setFilter('q')} />
+                    <Search className="w-4 h-4 absolute right-3 top-3.5 text-text-muted pointer-events-none" aria-hidden="true" />
+                    <input className={`${inputClass} pr-9`} placeholder="بحث: الموضوع، الجهة، الرقم الإشاري..." aria-label="بحث" value={filters.q} onChange={setFilter('q')} />
                   </div>
                   <select className={inputClass} value={filters.mailType} onChange={setFilter('mailType')} aria-label="نوع البريد">
                     <option value="">كل البريد</option>
@@ -134,49 +140,55 @@ const ArchivePage = () => {
                   <input type="date" className={inputClass} value={filters.from} onChange={setFilter('from')} title="من تاريخ" aria-label="من تاريخ" />
                   <input type="date" className={inputClass} value={filters.to} onChange={setFilter('to')} title="إلى تاريخ" aria-label="إلى تاريخ" />
                 </div>
-                <label className="inline-flex items-center gap-2 text-sm text-slate-600">
-                  <input type="checkbox" className="accent-iph-burgundy" checked={includeSub} onChange={e => setIncludeSub(e.target.checked)} />
+                <label className="inline-flex items-center gap-2 text-sm text-text-muted min-h-8">
+                  <input type="checkbox" className="w-4 h-4 accent-iph-burgundy" checked={includeSub} onChange={e => setIncludeSub(e.target.checked)} />
                   عرض سجلات المجلدات الفرعية أيضا
                 </label>
               </div>
 
-              <div className="bg-white rounded-b-2xl border border-slate-200 overflow-x-auto">
-                <table className="w-full text-sm min-w-[900px]">
-                  <thead className="bg-slate-50 text-slate-500 text-xs border-y border-slate-200">
+              <div className="overflow-x-auto">
+                <table className="ledger min-w-[960px]">
+                  <thead>
                     <tr>
-                      <th className="p-3 text-right">نوع البريد</th>
-                      <th className="p-3 text-right">الرقم الإشاري</th>
-                      <th className="p-3 text-right">الجهة</th>
-                      <th className="p-3 text-right">الموضوع</th>
-                      <th className="p-3 text-right">تاريخ الرسالة</th>
-                      <th className="p-3 text-right">اسم الملف</th>
-                      <th className="p-3 text-right">الملفات</th>
-                      {includeSub && <th className="p-3 text-right">المجلد</th>}
+                      <th className="!text-center">م</th>
+                      <th>نوع البريد</th>
+                      <th>الرقم الإشاري</th>
+                      <th>الجهة</th>
+                      <th>الموضوع</th>
+                      <th>تاريخ الرسالة</th>
+                      <th>اسم الملف</th>
+                      <th>الملفات</th>
+                      {includeSub && <th>المجلد</th>}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody>
                     {records.length === 0 ? (
-                      <tr><td colSpan={8} className="p-10 text-center text-slate-400">لا توجد سجلات</td></tr>
-                    ) : records.map(r => (
-                      <tr key={r.id} className="hover:bg-iph-gold-cream/60 cursor-pointer" onClick={() => setViewing(r)}>
-                        <td className="p-3">
-                          <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${r.mailType === 'INCOMING' ? 'bg-sky-100 text-sky-800' : 'bg-amber-100 text-amber-800'}`}>
-                            {MAIL_TYPE_LABEL[r.mailType]}
-                          </span>
-                        </td>
-                        <td className="p-3 font-mono font-semibold text-slate-800" dir="auto">{r.referenceNumber}</td>
-                        <td className="p-3">{r.party}</td>
-                        <td className="p-3 max-w-xs"><span className="line-clamp-2">{r.subject}</span></td>
-                        <td className="p-3 whitespace-nowrap">{formatDate(r.letterDate)}</td>
-                        <td className="p-3">{r.fileName}</td>
-                        <td className="p-3 text-slate-500"><span className="inline-flex items-center gap-1"><Paperclip className="w-3.5 h-3.5" />{r.files.length}</span></td>
-                        {includeSub && <td className="p-3 text-xs text-slate-500">{r.folder.name}</td>}
+                      <tr><td colSpan={9} className="!py-14 text-center text-text-muted">لا توجد سجلات في هذا المجلد</td></tr>
+                    ) : records.map((r, i) => (
+                      <tr
+                        key={r.id}
+                        className="cursor-pointer"
+                        tabIndex={0}
+                        onClick={() => setViewing(r)}
+                        onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setViewing(r); } }}
+                        aria-label={`فتح السجل ${r.referenceNumber}`}
+                      >
+                        <td className="row-no">{(page - 1) * PAGE_SIZE + i + 1}</td>
+                        <td><span className={stampClass(r.mailType)}>{MAIL_TYPE_LABEL[r.mailType]}</span></td>
+                        <td className="font-semibold text-ink tabular-nums whitespace-nowrap" dir="auto">{r.referenceNumber}</td>
+                        <td>{r.party}</td>
+                        <td className="max-w-xs"><span className="line-clamp-2">{r.subject}</span></td>
+                        <td className="whitespace-nowrap tabular-nums text-text-muted">{formatDate(r.letterDate)}</td>
+                        <td>{r.fileName}</td>
+                        <td className="text-text-muted"><span className="inline-flex items-center gap-1 tabular-nums"><Paperclip className="w-3.5 h-3.5" aria-hidden="true" />{r.files.length}</span></td>
+                        {includeSub && <td className="text-xs text-text-muted">{r.folder.name}</td>}
                       </tr>
                     ))}
                   </tbody>
                 </table>
-                <div className="flex items-center justify-between px-4 py-3 border-t border-slate-100 text-sm text-slate-500">
-                  <span>{total} سجل</span>
+              </div>
+                <div className="flex items-center justify-between px-5 py-3 border-t border-rule bg-paper/60 text-sm text-text-muted">
+                  <span className="tabular-nums">{total} سجل</span>
                   {pages > 1 && (
                     <div className="flex items-center gap-2">
                       <button className={secondaryBtn} disabled={page <= 1} onClick={() => setPage(page - 1)}>السابق</button>
@@ -257,7 +269,7 @@ const NewRootFolder = ({ onClose, onCreated }: { onClose: () => void; onCreated:
             <option value="" disabled>اختر المالك...</option>
             {users.filter(u => u.isActive).map(u => <option key={u.id} value={u.id}>{u.name || u.email} ({u.email})</option>)}
           </select>
-          <p className="text-xs text-slate-500 mt-1">المالك يدير هذا المجلد: ينشئ المجلدات الفرعية والمستخدمين ويمنح الصلاحيات.</p>
+          <p className="text-xs text-text-muted mt-1.5">المالك يدير هذا المجلد: ينشئ المجلدات الفرعية والمستخدمين ويمنح الصلاحيات.</p>
         </div>
         {error && <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg text-sm">{error}</div>}
         <div className="flex gap-3">

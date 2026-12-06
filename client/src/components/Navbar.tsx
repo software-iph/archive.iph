@@ -28,17 +28,21 @@ const Navbar = () => {
   ];
 
   return (
-    <nav className="fixed top-0 w-full bg-iph-burgundy text-white shadow-xl z-50">
-      <div className="max-w-[1400px] mx-auto px-4">
-        <div className="flex justify-between h-16">
-          <div className="flex items-center gap-3">
-            <div className="bg-white rounded-xl p-1.5 shadow-md flex items-center justify-center h-12 w-12">
+    <nav className="fixed top-0 w-full bg-ink text-white z-50 shadow-[0_6px_20px_-12px_rgba(48,10,21,0.6)]" aria-label="القائمة الرئيسية">
+      <div className="max-w-[1400px] mx-auto px-4 sm:px-6">
+        <div className="flex justify-between items-center h-16 gap-3">
+          {/* Letterhead */}
+          <Link to="/" className="flex items-center gap-3 min-w-0 rounded-lg">
+            <span className="bg-sheet rounded-lg p-1 flex items-center justify-center h-11 w-11 ring-1 ring-iph-gold-base/60 shrink-0">
               <img src="/logo.png" alt="IPH" className="h-full w-full object-contain" />
-            </div>
-            <span className="font-semibold text-lg text-iph-gold-light hidden md:block">أرشيف بريد مجلس الإدارة</span>
-          </div>
+            </span>
+            <span className="hidden md:flex flex-col leading-tight border-r border-iph-gold-base/40 pr-3">
+              <span className="font-serif text-[17px] font-bold text-white">أرشيف بريد مجلس الإدارة</span>
+              <span className="text-[11px] text-iph-gold-light/90">السجل الرسمي للبريد الوارد والصادر</span>
+            </span>
+          </Link>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 sm:gap-2">
             {links.map(link => {
               const Icon = link.icon;
               const active = link.path === '/' ? location.pathname === '/' : location.pathname.startsWith(link.path);
@@ -46,26 +50,29 @@ const Navbar = () => {
                 <Link
                   key={link.path}
                   to={link.path}
-                  className={`flex items-center gap-2 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
-                    active ? 'bg-iph-gold-dark text-white' : 'text-iph-gold-light hover:bg-iph-gold-dark/50 hover:text-white'
+                  aria-current={active ? 'page' : undefined}
+                  className={`relative flex items-center gap-2 px-3 h-11 rounded-lg text-sm font-medium transition-colors duration-200 ${
+                    active ? 'text-white bg-white/10' : 'text-iph-gold-light hover:text-white hover:bg-white/5'
                   }`}
                 >
-                  <Icon className="w-4 h-4" />
+                  <Icon className="w-4 h-4" aria-hidden="true" />
                   <span className="hidden sm:inline">{link.label}</span>
+                  {active && <span className="absolute inset-x-3 -bottom-[10px] h-[3px] rounded-full bg-iph-gold-base" aria-hidden="true" />}
                 </Link>
               );
             })}
-            <div className="border-r border-white/20 h-6 mx-2" />
-            <span className="text-sm text-iph-gold-light hidden sm:inline">{user?.name || user?.email}</span>
-            <button onClick={() => setPwOpen(true)} className="text-iph-gold-light hover:text-white p-2 rounded-md hover:bg-white/5" title="تغيير كلمة المرور" aria-label="تغيير كلمة المرور">
+            <div className="border-r border-white/15 h-7 mx-1 sm:mx-2" aria-hidden="true" />
+            <span className="text-sm text-iph-gold-light hidden lg:inline max-w-[180px] truncate">{user?.name || user?.email}</span>
+            <button onClick={() => setPwOpen(true)} className="text-iph-gold-light hover:text-white w-11 h-11 inline-flex items-center justify-center rounded-lg hover:bg-white/5 transition-colors" title="تغيير كلمة المرور" aria-label="تغيير كلمة المرور">
               <KeyRound className="w-5 h-5" />
             </button>
-            <button onClick={logout} className="text-iph-gold-light hover:text-red-300 p-2 rounded-md hover:bg-white/5" title="تسجيل الخروج" aria-label="تسجيل الخروج">
+            <button onClick={logout} className="text-iph-gold-light hover:text-white w-11 h-11 inline-flex items-center justify-center rounded-lg hover:bg-white/5 transition-colors" title="تسجيل الخروج" aria-label="تسجيل الخروج">
               <LogOut className="w-5 h-5" />
             </button>
           </div>
         </div>
       </div>
+      <div className="gold-rule" aria-hidden="true" />
       {pwOpen && <ChangePassword onClose={() => setPwOpen(false)} />}
     </nav>
   );
@@ -89,7 +96,7 @@ const ChangePassword = ({ onClose }: { onClose: () => void }) => {
 
   return (
     <Modal title="تغيير كلمة المرور" onClose={onClose}>
-      <form onSubmit={submit} className="space-y-4 text-slate-900">
+      <form onSubmit={submit} className="space-y-4">
         <div>
           <label className={labelClass} htmlFor="cur">كلمة المرور الحالية</label>
           <input id="cur" type="password" dir="ltr" className={inputClass} required value={form.currentPassword} onChange={e => setForm({ ...form, currentPassword: e.target.value })} />

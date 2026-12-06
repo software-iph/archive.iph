@@ -74,7 +74,7 @@ const RecordForm = ({ folder, record, onClose, onSaved }: Props) => {
     <Modal title={isEdit ? 'تعديل سجل' : 'أرشيف بريد مجلس الإدارة — سجل جديد'} onClose={onClose} wide>
       <form onSubmit={submit} className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3 bg-iph-gold-cream border border-iph-gold-light/60 rounded-lg px-4 py-2.5 text-sm">
-          <span>المجلد: <b className="text-iph-burgundy">{folder.name}</b></span>
+          <span>المجلد: <b className="text-ink font-serif">{folder.name}</b></span>
           <span>التاريخ: <b>{isEdit ? formatDate(record!.createdAt) : formatDate(today())}</b></span>
         </div>
 
@@ -90,7 +90,7 @@ const RecordForm = ({ folder, record, onClose, onSaved }: Props) => {
                     key={t}
                     onClick={() => setForm({ ...form, mailType: t })}
                     className={`py-2.5 rounded-lg border text-sm font-bold transition-colors ${
-                      form.mailType === t ? 'bg-iph-burgundy text-white border-iph-burgundy' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                      form.mailType === t ? 'bg-iph-burgundy text-white border-iph-burgundy' : 'bg-sheet text-text-muted border-rule-strong hover:border-seal hover:bg-iph-gold-cream'
                     }`}
                   >
                     {t === 'INCOMING' ? 'وارد' : 'صادر'}
@@ -142,7 +142,7 @@ const RecordForm = ({ folder, record, onClose, onSaved }: Props) => {
                 <button
                   type="button"
                   onClick={() => fileInput.current?.click()}
-                  className="w-full flex items-center justify-center gap-2 bg-amber-300 hover:bg-amber-400 text-slate-900 font-bold py-3 rounded-lg border border-amber-500 transition-colors"
+                  className="w-full flex items-center justify-center gap-2 min-h-12 bg-iph-gold-cream hover:bg-[#f3e7d3] text-ink font-semibold rounded-lg border-2 border-dashed border-seal transition-colors"
                 >
                   <Paperclip className="w-4 h-4" /> إرفاق ملف
                 </button>

@@ -1,16 +1,149 @@
 @import "tailwindcss";
 
+/* ============================================================
+   "Official Register" (السجل الرسمي) — design system of the archive.
+   Paper, ink and seal: inspired by the paper form and ledger books.
+   ============================================================ */
+
 @theme {
+  /* IPH brand */
   --color-iph-burgundy: #541c2c;
   --color-iph-burgundy-hover: #421220;
   --color-iph-burgundy-active: #300a15;
   --color-iph-gold-dark: #aa7a51;
   --color-iph-gold-base: #d4aa80;
   --color-iph-gold-light: #e3c4a2;
-  --color-iph-gold-cream: #fdfcf7;
-  --color-iph-bg-light: #faf8f6;
+  --color-iph-gold-cream: #fbf6ec;
+  --color-iph-bg-light: #f6f2ea;
+
+  /* Semantic tokens */
+  --color-ink: #541c2c;          /* letterhead, primary buttons */
+  --color-ink-hover: #3f1320;
+  --color-seal: #aa7a51;         /* gold rules (decorative) */
+  --color-seal-text: #7f5532;    /* gold for text, contrast >= 4.5:1 */
+  --color-paper: #f6f2ea;        /* page background */
+  --color-sheet: #fffdf8;        /* cards */
+  --color-rule: #e7dfd2;         /* thin lines */
+  --color-rule-strong: #d3c6b2;
+  --color-text: #2a1d18;
+  --color-text-muted: #6b5d53;
+  --color-incoming: #145b5e;     /* وارد stamp */
+  --color-outgoing: #8a4510;     /* صادر stamp */
+
+  /* Warm the neutral gray scale so every screen sits on "paper" */
+  --color-slate-50: #faf6ef;
+  --color-slate-100: #f1ebe1;
+  --color-slate-200: #e7dfd2;
+  --color-slate-300: #d3c6b2;
+  --color-slate-400: #a39484;
+  --color-slate-500: #7a6b60;
+  --color-slate-600: #5e5048;
+  --color-slate-700: #46392f;
+  --color-slate-800: #33271f;
+  --color-slate-900: #2a1d18;
+
+  --font-sans: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif;
+  --font-serif: "Noto Naskh Arabic Variable", "Noto Naskh Arabic", "Traditional Arabic", serif;
 }
 
-body {
-  @apply bg-iph-bg-light text-slate-900 dark:bg-iph-burgundy dark:text-iph-gold-light;
+@layer base {
+  body {
+    @apply bg-paper text-text font-sans antialiased;
+    font-size: 15px;
+    line-height: 1.6;
+  }
+  h1, h2, h3, h4 { font-family: var(--font-serif); }
+  button, a, summary, select, input[type="checkbox"], input[type="radio"], label[for] { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--color-seal); outline-offset: 2px; }
+  ::selection { background: #ead9c2; color: var(--color-text); }
+}
+
+@layer components {
+  .sheet {
+    background: var(--color-sheet);
+    border: 1px solid var(--color-rule);
+    border-radius: 14px;
+    box-shadow: 0 1px 0 rgba(84, 28, 44, 0.04), 0 10px 28px -20px rgba(84, 28, 44, 0.35);
+  }
+
+  /* Heading with a short gold rule under it */
+  .register-title {
+    font-family: var(--font-serif);
+    font-weight: 700;
+    color: var(--color-ink);
+    position: relative;
+    padding-bottom: 0.4rem;
+  }
+  .register-title::after {
+    content: "";
+    position: absolute;
+    inset-inline-start: 0;
+    bottom: 0;
+    width: 2.5rem;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--color-seal);
+  }
+
+  /* Ledger table */
+  .ledger { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
+  .ledger thead th {
+    background: #f3ece0;
+    color: var(--color-text-muted);
+    font-weight: 600;
+    font-size: 12.5px;
+    text-align: right;
+    padding: 0.7rem 0.9rem;
+    border-bottom: 1px solid var(--color-rule-strong);
+    white-space: nowrap;
+  }
+  .ledger tbody td { padding: 0.75rem 0.9rem; border-bottom: 1px solid var(--color-rule); vertical-align: middle; }
+  .ledger tbody tr { transition: background-color 150ms ease; }
+  .ledger tbody tr:hover { background: #fbf4e8; }
+  .ledger tbody tr:last-child td { border-bottom: 0; }
+  .ledger .row-no {
+    color: var(--color-seal-text);
+    font-weight: 600;
+    width: 3rem;
+    text-align: center;
+    border-inline-end: 1px dashed var(--color-rule-strong);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Ink stamp for وارد / صادر */
+  .stamp {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 0.6rem;
+    border: 1.5px solid currentColor;
+    border-radius: 5px;
+    box-shadow: inset 0 0 0 2px var(--color-sheet), inset 0 0 0 3px currentColor;
+    font-family: var(--font-serif);
+    font-weight: 700;
+    font-size: 13px;
+    line-height: 1.75;
+    white-space: nowrap;
+    transform: rotate(-2deg);
+  }
+  .stamp-in { color: var(--color-incoming); background: #eef6f5; }
+  .stamp-out { color: var(--color-outgoing); background: #fbf1e8; }
+
+  /* Ruled burgundy paper (login panel) */
+  .ruled-ink {
+    background-color: var(--color-ink);
+    background-image:
+      repeating-linear-gradient(to bottom, transparent 0 35px, rgba(212, 170, 128, 0.13) 35px 36px),
+      radial-gradient(120% 80% at 100% 0%, rgba(212, 170, 128, 0.22), transparent 60%);
+  }
+  .gold-rule { height: 3px; background: linear-gradient(to left, var(--color-seal), var(--color-iph-gold-base) 50%, var(--color-seal)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

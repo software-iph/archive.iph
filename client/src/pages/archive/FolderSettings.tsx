@@ -117,8 +117,8 @@ const FolderSettings = ({ folder, isAdmin, onClose, onChanged }: Props) => {
 
         <div>
           <div className="flex items-center justify-between mb-2">
-            <h4 className="font-bold text-iph-burgundy">صلاحيات المستخدمين</h4>
-            <Link to="/users" className="text-sm text-iph-gold-dark hover:underline inline-flex items-center gap-1" onClick={onClose}>
+            <h4 className="font-serif font-bold text-ink">صلاحيات المستخدمين</h4>
+            <Link to="/users" className="text-sm text-seal-text hover:text-ink hover:underline underline-offset-4 inline-flex items-center gap-1" onClick={onClose}>
               <UserPlus className="w-4 h-4" /> إنشاء مستخدم جديد
             </Link>
           </div>
@@ -127,11 +127,11 @@ const FolderSettings = ({ folder, isAdmin, onClose, onChanged }: Props) => {
             <p className="text-sm text-slate-400 bg-slate-50 rounded-lg p-4 text-center">لا يوجد مستخدمون بعد. أنشئ مستخدما من صفحة المستخدمين.</p>
           ) : (
             <div className="overflow-x-auto border border-slate-200 rounded-xl">
-              <table className="w-full text-sm">
-                <thead className="bg-slate-50 text-slate-500 text-xs">
+              <table className="ledger">
+                <thead>
                   <tr>
                     <th className="p-3 text-right">المستخدم</th>
-                    {PERM_COLUMNS.map(([, l]) => <th key={l} className="p-3">{l}</th>)}
+                    {PERM_COLUMNS.map(([, l]) => <th key={l} className="p-3 text-center">{l}</th>)}
                     <th className="p-3" />
                   </tr>
                 </thead>

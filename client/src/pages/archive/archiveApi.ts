@@ -132,12 +132,15 @@ export const errorText = async (err: unknown, fallback: string) => {
   return fallback;
 };
 
+// ---- "Official Register" UI classes (see index.css for tokens) ----
 export const inputClass =
-  'w-full border border-slate-200 p-2.5 rounded-lg text-sm focus:outline-none focus:border-iph-gold-dark focus:ring-1 focus:ring-iph-gold-dark bg-white';
-export const labelClass = 'block text-slate-700 text-sm font-semibold mb-1.5';
-export const primaryBtn =
-  'inline-flex items-center gap-2 bg-iph-burgundy hover:bg-iph-gold-dark text-white text-sm font-semibold px-4 py-2 rounded-lg shadow-sm transition-colors disabled:opacity-50';
-export const secondaryBtn =
-  'inline-flex items-center gap-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-semibold px-4 py-2 rounded-lg transition-colors disabled:opacity-50';
-export const dangerBtn =
-  'inline-flex items-center gap-2 bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold px-4 py-2 rounded-lg shadow-sm transition-colors disabled:opacity-50';
+  'w-full min-h-11 border border-rule-strong bg-white px-3 py-2 rounded-lg text-[15px] text-text placeholder:text-text-muted/70 transition-colors duration-150 hover:border-seal focus:outline-none focus:border-ink focus:ring-2 focus:ring-seal/30';
+export const labelClass = 'block text-text text-sm font-semibold mb-1.5';
+const btnBase =
+  'inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-lg text-sm font-semibold transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed';
+export const primaryBtn = `${btnBase} bg-ink text-white hover:bg-ink-hover shadow-sm`;
+export const secondaryBtn = `${btnBase} bg-sheet text-ink border border-rule-strong hover:bg-iph-gold-cream hover:border-seal`;
+export const dangerBtn = `${btnBase} bg-red-700 text-white hover:bg-red-800`;
+export const iconBtn =
+  'inline-flex items-center justify-center w-10 h-10 rounded-lg text-text-muted hover:text-ink hover:bg-iph-gold-cream transition-colors duration-150';
+export const stampClass = (mailType: string) => `stamp ${mailType === 'INCOMING' ? 'stamp-in' : 'stamp-out'}`;

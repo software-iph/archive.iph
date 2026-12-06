@@ -12,9 +12,9 @@ function App() {
 
   return (
     <Router>
-      <div dir="rtl" className="min-h-screen bg-slate-50 text-slate-900 font-sans">
+      <div dir="rtl" className="min-h-screen bg-paper text-text font-sans">
         {isAuthenticated && <Navbar />}
-        <main className={isAuthenticated ? 'pt-16' : ''}>
+        <main className={isAuthenticated ? 'pt-[67px]' : ''}>
           <Routes>
             <Route path="/login" element={!isAuthenticated ? <Login /> : <Navigate to="/" />} />
             <Route path="/" element={signedIn(<ArchivePage />)} />

@@ -26,40 +26,46 @@ const FolderTree = ({ folders, selectedId, onSelect }: Props) => {
     return (
       <li key={folder.id}>
         <div
-          className={`flex items-center gap-1.5 py-1.5 pl-2 rounded-lg cursor-pointer text-sm transition-colors ${
-            isSelected ? 'bg-iph-burgundy text-white' : 'text-slate-700 hover:bg-iph-gold-cream'
+          role="treeitem"
+          tabIndex={0}
+          aria-selected={isSelected}
+          aria-expanded={kids.length > 0 ? isOpen : undefined}
+          className={`relative flex items-center gap-1.5 min-h-10 pl-2 rounded-lg cursor-pointer text-sm transition-colors duration-150 ${
+            isSelected ? 'bg-ink text-white font-semibold shadow-sm' : 'text-text hover:bg-iph-gold-cream'
           }`}
-          style={{ paddingRight: `${depth * 16 + 6}px` }}
+          style={{ paddingRight: `${depth * 18 + 6}px` }}
           onClick={() => onSelect(folder.id)}
+          onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(folder.id); } }}
         >
+          {depth > 0 && <span className="absolute top-0 bottom-0 border-r border-dashed border-rule-strong" style={{ right: `${depth * 18 - 6}px` }} aria-hidden="true" />}
           {kids.length > 0 ? (
             <button
               type="button"
               onClick={e => { e.stopPropagation(); toggle(folder.id); }}
-              className="p-0.5 rounded hover:bg-black/10"
+              className="w-6 h-6 inline-flex items-center justify-center rounded hover:bg-black/10"
               aria-label={isOpen ? 'طي' : 'توسيع'}
             >
               {isOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
             </button>
           ) : (
-            <span className="w-4.5 inline-block" />
+            <span className="w-6 inline-block" />
           )}
-          {isSelected ? <FolderOpen className="w-4 h-4 shrink-0" /> : <FolderIcon className="w-4 h-4 shrink-0 text-iph-gold-dark" />}
+          {isSelected ? <FolderOpen className="w-4 h-4 shrink-0 text-iph-gold-base" aria-hidden="true" /> : <FolderIcon className="w-4 h-4 shrink-0 text-seal" aria-hidden="true" />}
           <span className="truncate flex-1">{folder.name}</span>
           {folder.recordCount > 0 && (
-            <span className={`text-xs px-1.5 rounded ${isSelected ? 'bg-white/20' : 'bg-slate-100 text-slate-500'}`}>{folder.recordCount}</span>
+            <span className={`text-xs px-1.5 min-w-6 text-center rounded tabular-nums ${isSelected ? 'bg-white/15' : 'bg-paper text-text-muted border border-rule'}`}>{folder.recordCount}</span>
           )}
         </div>
-        {kids.length > 0 && isOpen && <ul>{kids.map(k => renderNode(k, depth + 1))}</ul>}
+        {kids.length > 0 && isOpen && <ul role="group">{kids.map(k => renderNode(k, depth + 1))}</ul>}
       </li>
     );
   };
 
   const roots = childrenOf(null);
   if (roots.length === 0) {
-    return <p className="text-sm text-slate-400 text-center py-8">لا توجد مجلدات متاحة لك</p>;
+    return <p className="text-sm text-text-muted text-center py-8">لا توجد مجلدات متاحة لك</p>;
   }
-  return <ul className="space-y-0.5">{roots.map(r => renderNode(r, 0))}</ul>;
+  return <ul role="tree" aria-label="المجلدات" className="space-y-0.5">{roots.map(r => renderNode(r, 0))}</ul>;
 };
 
 export default FolderTree;

@@ -38,10 +38,10 @@ const ArchiveUsers = () => {
 
   return (
     <div dir="rtl" className="max-w-5xl mx-auto px-4 py-6">
-      <Link to="/" className="inline-flex items-center gap-1 text-sm text-iph-gold-dark hover:underline mb-4"><ArrowRight className="w-4 h-4" /> العودة إلى الأرشيف</Link>
+      <Link to="/" className="inline-flex items-center gap-1 text-sm font-medium text-seal-text hover:text-ink hover:underline underline-offset-4 mb-5 min-h-8"><ArrowRight className="w-4 h-4" aria-hidden="true" /> العودة إلى الأرشيف</Link>
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-iph-burgundy">مستخدمو الأرشيف</h1>
+          <h1 className="register-title text-3xl">مستخدمو الأرشيف</h1>
           <p className="text-sm text-slate-500">{isAdmin
             ? 'كل مستخدمي الأرشيف. أنشئ حسابا لكل مالك مجلد، ثم أنشئ له مجلدا رئيسيا من صفحة الأرشيف.'
             : 'المستخدمون الذين أنشأتهم. يرون فقط المجلدات التي تمنحهم صلاحية عليها من إعدادات المجلد.'}</p>
@@ -51,9 +51,9 @@ const ArchiveUsers = () => {
 
       {error && <div className="mb-4 p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg text-sm">{error}</div>}
 
-      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-slate-500 text-xs">
+      <div className="sheet overflow-x-auto">
+        <table className="ledger">
+          <thead>
             <tr>
               <th className="p-3 text-right">الاسم</th>
               <th className="p-3 text-right">البريد الإلكتروني</th>
@@ -71,7 +71,7 @@ const ArchiveUsers = () => {
                 <td className="p-3 font-medium">{u.name || '—'}</td>
                 <td className="p-3" dir="ltr" style={{ textAlign: 'right' }}>{u.email}</td>
                 <td className="p-3">
-                  <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${u.role === 'ADMIN' ? 'bg-purple-100 text-purple-700' : 'bg-slate-100 text-slate-600'}`}>
+                  <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${u.role === 'ADMIN' ? 'bg-ink text-iph-gold-light' : 'bg-slate-100 text-slate-600'}`}>
                     {u.role === 'ADMIN' ? 'مدير النظام' : 'مستخدم'}
                   </span>
                 </td>
