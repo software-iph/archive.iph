@@ -5,7 +5,7 @@ with local names, services that restart by themselves, a health check and nightl
 
 | Name | System | Inside the server |
 |---|---|---|
-| http://archive.iph.local | Mail archive | nginx -> `C:\IPH\ARCHIVE-SYSTM` (API 127.0.0.1:3002) |
+| http://archive.iph.local or http://172.18.75.33:5174 | Mail archive | nginx -> `C:\IPH\ARCHIVE-SYSTM` (API 127.0.0.1:3002) |
 | http://coding.iph.local | Coding system | nginx -> `C:\IPH\CODE-SYSTM2` (API 127.0.0.1:3001) |
 
 Not touched: Naas-FRQ-Web (IIS, 5204), BioTime, MySQL, Veeam, the IT asset app, Hyper-V.

@@ -105,7 +105,7 @@ if (-not $test.Ok) {
   Write-Host $test.Text
   throw 'nginx -t failed: the config has an error (see above). Nothing was started. Send the message above to fix it.'
 }
-if ($test.PortBusy) { Write-Ok 'nginx config is correct (port 80 is still used by IIS: expected until step 4)' }
+if ($test.PortBusy) { Write-Ok 'nginx config is correct (its ports are in use: by IIS before step 4, or by nginx itself)' }
 else { Write-Ok 'nginx config test passed' }
 
 $nginxXml = @"
@@ -129,17 +129,30 @@ $nginxXml = @"
   </log>
 </service>
 "@
+# Re-running after step 4: keep nginx on (Automatic + running), so the sites stay up.
+$nginxWasOn = $false
+$old = Get-Service $NginxService -ErrorAction SilentlyContinue
+if ($old -and $old.StartType -eq 'Automatic') { $nginxWasOn = $true }
 Install-WinSWService $NginxService $nginxXml
-Write-Ok "service $NginxService installed (Manual, not started: step 4 starts it)"
+if ($nginxWasOn) {
+  Set-Service $NginxService -StartupType Automatic
+  Start-Service $NginxService
+  Write-Ok "service $NginxService re-installed and running again (new config loaded)"
+} else {
+  Write-Ok "service $NginxService installed (Manual, not started: step 4 starts it)"
+}
 
-# ---------- firewall: port 80 open for the network ----------
-$rule = Get-NetFirewallRule -DisplayName 'IPH nginx HTTP 80' -ErrorAction SilentlyContinue
-if (-not $rule) {
-  New-NetFirewallRule -DisplayName 'IPH nginx HTTP 80' -Direction Inbound -Protocol TCP -LocalPort 80 -Action Allow -Profile Any | Out-Null
-  Write-Ok 'firewall: inbound TCP 80 allowed'
-} else { Write-Ok 'firewall rule already there' }
+# ---------- firewall: nginx ports open for the network ----------
+# 80 = by name (archive.iph.local), 5174 = archive by address (http://172.18.75.33:5174)
+foreach ($port in 80, 5174) {
+  $name = "IPH nginx HTTP $port"
+  if (-not (Get-NetFirewallRule -DisplayName $name -ErrorAction SilentlyContinue)) {
+    New-NetFirewallRule -DisplayName $name -Direction Inbound -Protocol TCP -LocalPort $port -Action Allow -Profile Any | Out-Null
+    Write-Ok "firewall: inbound TCP $port allowed"
+  } else { Write-Ok "firewall: TCP $port already allowed" }
+}
 
 Write-Host ''
-Write-Host 'Done. Both systems run as services (local only). nginx is ready but not started.' -ForegroundColor Green
+Write-Host 'Done. The installed systems run as services (local only).' -ForegroundColor Green
 Write-Host 'Test on the server:  http://127.0.0.1:3002/api  should answer (any page, not "cannot connect").' -ForegroundColor Yellow
 Write-Host 'Next (after hours): step 4 switches port 80 from IIS to nginx.' -ForegroundColor Yellow

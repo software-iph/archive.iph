@@ -106,3 +106,4 @@ Write-Host 'Done. nginx answers on port 80.' -ForegroundColor Green
 Write-Host 'Until IT adds the DNS names, test from one PC by adding to C:\Windows\System32\drivers\etc\hosts:' -ForegroundColor Yellow
 Write-Host '   172.18.75.33  archive.iph.local' -ForegroundColor Yellow
 Write-Host '   172.18.75.33  coding.iph.local' -ForegroundColor Yellow
+Write-Host 'Or open the archive by address from any PC:  http://172.18.75.33:5174' -ForegroundColor Yellow
