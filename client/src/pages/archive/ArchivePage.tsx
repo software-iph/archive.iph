@@ -6,6 +6,7 @@ import RecordForm from './RecordForm';
 import RecordView from './RecordView';
 import FolderSettings from './FolderSettings';
 import DateInput from './DateInput';
+import ExportDialog from './ExportDialog';
 import Modal from './Modal';
 import {
   API, auth, MAIL_TYPE_LABEL, errorText, formatDate, inputClass, labelClass, personName, primaryBtn, secondaryBtn, stampClass,
@@ -75,31 +76,7 @@ const ArchivePage = () => {
 
   const afterRecordChange = () => { loadRecords(); loadFolders(); };
 
-  // Download the records that match the current folder, search and filters as an Excel file.
-  const [exporting, setExporting] = useState(false);
-  const exportExcel = async () => {
-    if (!selectedId) return;
-    setExporting(true);
-    setError('');
-    try {
-      const params = new URLSearchParams({ folderId: String(selectedId) });
-      if (includeSub) params.set('recursive', '1');
-      Object.entries(filters).forEach(([k, v]) => { if (v) params.set(k, v); });
-      const res = await axios.get(`${API}/records/export?${params}`, { ...auth(), responseType: 'blob' });
-      const url = URL.createObjectURL(res.data);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `أرشيف_${selected?.name || 'السجلات'}_${new Date().toISOString().slice(0, 10)}.xlsx`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
-    } catch (err) {
-      setError(await errorText(err, 'تعذر تصدير الملف'));
-    } finally {
-      setExporting(false);
-    }
-  };
+  const [exportOpen, setExportOpen] = useState(false);
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const setFilter = (k: keyof typeof filters) => (e: { target: { value: string } }) => setFilters({ ...filters, [k]: e.target.value });
 
@@ -149,8 +126,8 @@ const ArchivePage = () => {
                   {selected.perms.add && (
                     <button className={primaryBtn} onClick={() => setFormFor({})}><FilePlus2 className="w-4 h-4" /> سجل جديد</button>
                   )}
-                  <button className={secondaryBtn} onClick={exportExcel} disabled={exporting || total === 0} title="تنزيل السجلات الظاهرة (حسب البحث والفلاتر) كملف Excel">
-                    <FileSpreadsheet className="w-4 h-4" aria-hidden="true" /> {exporting ? 'جار التصدير...' : 'تصدير Excel'}
+                  <button className={secondaryBtn} onClick={() => setExportOpen(true)}>
+                    <FileSpreadsheet className="w-4 h-4" aria-hidden="true" /> تصدير Excel
                   </button>
                   {selected.perms.manage && (
                     <button className={secondaryBtn} onClick={() => setSettingsOpen(true)}><Settings className="w-4 h-4" /> إعدادات المجلد</button>
@@ -264,6 +241,10 @@ const ArchivePage = () => {
 
       {settingsOpen && selected && (
         <FolderSettings key={selected.id} folder={selected} isAdmin={me.isAdmin} onClose={() => setSettingsOpen(false)} onChanged={id => loadFolders(id)} />
+      )}
+
+      {exportOpen && selected && (
+        <ExportDialog folder={selected} initial={{ ...filters, includeSub }} onClose={() => setExportOpen(false)} />
       )}
 
       {newRootOpen && <NewRootFolder onClose={() => setNewRootOpen(false)} onCreated={id => { setNewRootOpen(false); loadFolders(id); }} />}

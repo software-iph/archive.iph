@@ -506,69 +506,176 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     });
   }));
 
-  // Excel file of the records that match the current folder, search and filters.
+  // Excel file of the records that match the chosen folder, search and filters.
   app.get(`${R}/records/export`, authenticate, handle(async (req, res) => {
     const user: SessionUser = req.user;
     const acc = await accessFor(user);
-    const { where } = recordFilter(req.query, acc);
+    const { where, q } = recordFilter(req.query, acc);
+    const oldestFirst = req.query.sort === "asc";
     const MAX_ROWS = 10_000;
     const rows = await prisma.archiveRecord.findMany({
-      where, include: recordInclude, orderBy: [{ letterDate: "desc" }, { id: "desc" }], take: MAX_ROWS,
+      where, include: recordInclude,
+      orderBy: [{ letterDate: oldestFirst ? "asc" : "desc" }, { id: oldestFirst ? "asc" : "desc" }],
+      take: MAX_ROWS,
     });
+    const me = await prisma.user.findUnique({ where: { id: user.id }, select: { name: true, email: true } });
+    const folder = req.query.folderId ? acc.byId.get(Number(req.query.folderId)) : undefined;
+
+    // ---- colours (same as the website) ----
+    const INK = "FF541C2C", GOLD = "FFAA7A51", PAPER = "FFFBF7F0", RULE = "FFE7DFD2", MUTED = "FF6B5D53";
+    const IN_FG = "FF145B5E", IN_BG = "FFE6F3F2", OUT_FG = "FF8A4510", OUT_BG = "FFFBEDE2";
+    const FONT = "Arial";
+    const thin = { style: "thin" as const, color: { argb: RULE } };
+    const border = { top: thin, bottom: thin, left: thin, right: thin };
+
+    // Local date/time for Excel (Excel has no time zones).
+    const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000);
+    const dmy = (iso: string) => { const [y, m, d] = iso.split("-"); return `${d}/${m}/${y}`; };
+    const two = (n: number) => String(n).padStart(2, "0");
+    const now = new Date();
+    const nowText = `${two(now.getDate())}/${two(now.getMonth() + 1)}/${now.getFullYear()} ${two(now.getHours())}:${two(now.getMinutes())}`;
+
+    const columns = [
+      { header: "م", key: "n", width: 6, align: "center" },
+      { header: "نوع البريد", key: "mailType", width: 13, align: "center" },
+      { header: "الرقم الإشاري", key: "referenceNumber", width: 24, align: "right" },
+      { header: "الجهة", key: "party", width: 26, align: "right" },
+      { header: "الموضوع", key: "subject", width: 48, align: "right", wrap: true },
+      { header: "تاريخ الرسالة", key: "letterDate", width: 16, align: "center" },
+      { header: "اسم المستلم", key: "recipientName", width: 22, align: "right" },
+      { header: "الوثيقة", key: "documentInfo", width: 20, align: "right" },
+      { header: "اسم الملف", key: "fileName", width: 24, align: "right" },
+      { header: "ملاحظات", key: "notes", width: 36, align: "right", wrap: true },
+      { header: "المجلد", key: "folder", width: 24, align: "right" },
+      { header: "عدد الملفات", key: "files", width: 14, align: "center" },
+      { header: "أضافه", key: "createdBy", width: 22, align: "right" },
+      { header: "تاريخ الأرشفة", key: "createdAt", width: 19, align: "center" },
+    ] as const;
+    const lastCol = columns.length;
+    const colLetter = (n: number) => String.fromCharCode(64 + n);
 
     const wb = new ExcelJS.Workbook();
     wb.creator = "IPH Archive";
-    wb.created = new Date();
-    const ws = wb.addWorksheet("السجلات", { views: [{ rightToLeft: true, state: "frozen", ySplit: 1 }] });
-    ws.columns = [
-      { header: "م", key: "n", width: 6 },
-      { header: "نوع البريد", key: "mailType", width: 11 },
-      { header: "الرقم الإشاري", key: "referenceNumber", width: 22 },
-      { header: "الجهة", key: "party", width: 26 },
-      { header: "الموضوع", key: "subject", width: 50 },
-      { header: "تاريخ الرسالة", key: "letterDate", width: 14 },
-      { header: "اسم المستلم", key: "recipientName", width: 20 },
-      { header: "الوثيقة", key: "documentInfo", width: 20 },
-      { header: "اسم الملف", key: "fileName", width: 24 },
-      { header: "ملاحظات", key: "notes", width: 36 },
-      { header: "المجلد", key: "folder", width: 24 },
-      { header: "عدد الملفات", key: "files", width: 11 },
-      { header: "أضافه", key: "createdBy", width: 20 },
-      { header: "تاريخ الأرشفة", key: "createdAt", width: 14 },
-    ];
-    rows.forEach((r, i) => ws.addRow({
-      n: i + 1,
-      mailType: r.mailType === "INCOMING" ? "وارد" : "صادر",
-      referenceNumber: r.referenceNumber,
-      party: r.party,
-      subject: r.subject,
-      letterDate: r.letterDate,
-      recipientName: r.recipientName || "",
-      documentInfo: r.documentInfo || "",
-      fileName: r.fileName,
-      notes: r.notes || "",
-      folder: r.folder.name,
-      files: r.files.length,
-      createdBy: r.createdBy?.name || r.createdBy?.email || "",
-      createdAt: r.createdAt,
-    }));
-    const header = ws.getRow(1);
-    header.font = { bold: true, color: { argb: "FFFFFFFF" } };
-    header.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF541C2C" } };
-    header.alignment = { vertical: "middle", horizontal: "right" };
-    header.height = 22;
-    ws.getColumn("letterDate").numFmt = "dd/mm/yyyy";
-    ws.getColumn("createdAt").numFmt = "dd/mm/yyyy";
-    ws.getColumn("subject").alignment = { wrapText: true, vertical: "top" };
-    ws.getColumn("notes").alignment = { wrapText: true, vertical: "top" };
-    ws.autoFilter = { from: "A1", to: "N1" };
-
-    await log(user.id, "RECORDS_EXPORT", "record", null, null, {
-      rows: rows.length, folderId: req.query.folderId ? Number(req.query.folderId) : null, q: req.query.q || null,
+    wb.created = now;
+    const ws = wb.addWorksheet("السجلات", {
+      views: [{ rightToLeft: true, state: "frozen", ySplit: 5, showGridLines: false }],
+      pageSetup: {
+        paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0,
+        margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.6, header: 0.3, footer: 0.3 },
+        printTitlesRow: "5:5",
+      },
+      headerFooter: { oddFooter: "&Lصفحة &P من &N&R&D" },
     });
-    const name = `archive_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    ws.columns = columns.map(c => ({ key: c.key, width: c.width }));
+
+    // ---- title block (rows 1-3) ----
+    const incoming = rows.filter(r => r.mailType === "INCOMING").length;
+    const outgoing = rows.length - incoming;
+    const filterParts = [
+      `المجلد: ${folder ? folder.name : "كل المجلدات"}${folder && req.query.recursive === "1" ? " (مع المجلدات الفرعية)" : ""}`,
+      `الفترة: ${req.query.from ? dmy(String(req.query.from)) : "البداية"} إلى ${req.query.to ? dmy(String(req.query.to)) : "اليوم"}`,
+      `النوع: ${req.query.mailType === "INCOMING" ? "وارد" : req.query.mailType === "OUTGOING" ? "صادر" : "الكل"}`,
+      ...(q ? [`بحث: ${q}`] : []),
+      `الترتيب: ${oldestFirst ? "الأقدم أولا" : "الأحدث أولا"}`,
+    ];
+    const titleRows: [string, number, boolean, string][] = [
+      ["أرشيف البريد — سجل البريد الوارد والصادر", 18, true, INK],
+      [filterParts.join("     |     "), 11, false, MUTED],
+      [`عدد السجلات: ${rows.length}   (وارد ${incoming} — صادر ${outgoing})     |     تاريخ التصدير: ${nowText}     |     بواسطة: ${me?.name || me?.email || ""}`, 11, false, MUTED],
+    ];
+    titleRows.forEach(([text, size, bold, color], i) => {
+      const r = i + 1;
+      ws.mergeCells(r, 1, r, lastCol);
+      const cell = ws.getCell(r, 1);
+      cell.value = text;
+      cell.font = { name: FONT, size, bold, color: { argb: color } };
+      cell.alignment = { horizontal: "right", vertical: "middle", readingOrder: "rtl" };
+      ws.getRow(r).height = i === 0 ? 30 : 20;
+    });
+    // gold rule under the title block
+    for (let c = 1; c <= lastCol; c++) ws.getCell(3, c).border = { bottom: { style: "medium", color: { argb: GOLD } } };
+    ws.getRow(4).height = 8;
+
+    // ---- header (row 5) ----
+    const header = ws.getRow(5);
+    columns.forEach((c, i) => {
+      const cell = header.getCell(i + 1);
+      cell.value = c.header;
+      cell.font = { name: FONT, size: 11, bold: true, color: { argb: "FFFFFFFF" } };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: INK } };
+      // room on the left for the filter arrow
+      cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true, readingOrder: "rtl" };
+      cell.border = { top: thin, bottom: { style: "medium", color: { argb: GOLD } }, left: thin, right: thin };
+    });
+    header.height = 32;
+
+    // ---- data rows ----
+    rows.forEach((r, i) => {
+      const row = ws.addRow({
+        n: i + 1,
+        mailType: r.mailType === "INCOMING" ? "وارد" : "صادر",
+        referenceNumber: r.referenceNumber,
+        party: r.party,
+        subject: r.subject,
+        letterDate: r.letterDate, // stored as the date at midnight UTC
+        recipientName: r.recipientName || "",
+        documentInfo: r.documentInfo || "",
+        fileName: r.fileName,
+        notes: r.notes || "",
+        folder: r.folder.name,
+        files: r.files.length,
+        createdBy: r.createdBy?.name || r.createdBy?.email || "",
+        createdAt: local(r.createdAt),
+      });
+      const band = i % 2 === 1;
+      columns.forEach((c, ci) => {
+        const cell = row.getCell(ci + 1);
+        cell.font = { name: FONT, size: 11, color: { argb: "FF2A1D18" } };
+        cell.alignment = { horizontal: c.align as any, vertical: "top", wrapText: !!(c as any).wrap, readingOrder: "rtl" };
+        cell.border = border;
+        if (band) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: PAPER } };
+      });
+      const type = row.getCell(2);
+      const isIn = r.mailType === "INCOMING";
+      type.font = { name: FONT, size: 11, bold: true, color: { argb: isIn ? IN_FG : OUT_FG } };
+      type.fill = { type: "pattern", pattern: "solid", fgColor: { argb: isIn ? IN_BG : OUT_BG } };
+      row.getCell(1).font = { name: FONT, size: 10, color: { argb: MUTED } };
+      row.getCell(3).font = { name: FONT, size: 11, bold: true, color: { argb: INK } };
+      row.getCell(6).numFmt = "dd/mm/yyyy";
+      row.getCell(14).numFmt = "dd/mm/yyyy hh:mm";
+    });
+
+    // ---- totals row ----
+    const lastData = 5 + rows.length;
+    const totals = ws.getRow(lastData + 1);
+    ws.mergeCells(lastData + 1, 1, lastData + 1, 5);
+    totals.getCell(1).value = `المجموع: ${rows.length} سجل   —   وارد ${incoming}   —   صادر ${outgoing}`;
+    totals.getCell(12).value = rows.reduce((s, r) => s + r.files.length, 0);
+    for (let c = 1; c <= lastCol; c++) {
+      const cell = totals.getCell(c);
+      cell.font = { name: FONT, size: 11, bold: true, color: { argb: INK } };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF3ECE0" } };
+      cell.border = { top: { style: "medium", color: { argb: GOLD } }, bottom: thin };
+      cell.alignment = { horizontal: c === 12 ? "center" : "right", vertical: "middle", readingOrder: "rtl" };
+    }
+    totals.height = 24;
+    if (rows.length >= MAX_ROWS) {
+      const note = ws.getCell(lastData + 3, 1);
+      note.value = `تم تصدير أول ${MAX_ROWS} سجل فقط. ضيّق الفترة أو الفلاتر لتصدير الباقي.`;
+      note.font = { name: FONT, size: 10, italic: true, color: { argb: MUTED } };
+    }
+
+    // filter arrows on the header row (Excel's own filter)
+    ws.autoFilter = { from: { row: 5, column: 1 }, to: { row: Math.max(lastData, 5), column: lastCol } };
+
+    await log(user.id, "RECORDS_EXPORT", "record", null, folder?.ownerId ?? null, {
+      rows: rows.length, folder: folder?.name ?? null, q: q || null,
+      from: req.query.from || null, to: req.query.to || null, mailType: req.query.mailType || null,
+    });
+    const safe = (folder?.name || "archive").replace(/[\\/:*?"<>|]+/g, " ").trim();
+    const name = `${safe}_${now.toISOString().slice(0, 10)}.xlsx`;
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-    res.setHeader("Content-Disposition", `attachment; filename="${name}"`);
+    res.setHeader("Content-Disposition", `attachment; filename="archive.xlsx"; filename*=UTF-8''${encodeURIComponent(name)}`);
     res.setHeader("X-Total-Rows", String(rows.length));
     await wb.xlsx.write(res);
     res.end();
