@@ -100,13 +100,13 @@ if ($text -notmatch 'include\s+iph-apps\.conf\s*;') {
   Write-Ok 'added "include iph-apps.conf;" to nginx.conf (a copy of the old file is next to it)'
 } else { Write-Ok 'nginx.conf already includes iph-apps.conf' }
 
-Push-Location $NginxDir
-# nginx -t writes to stderr even when OK: do not treat that as a PowerShell error
-$ErrorActionPreference = 'Continue'
-try { $test = & $nginxExe -t 2>&1 | Out-String; $ok = ($LASTEXITCODE -eq 0) } finally { Pop-Location; $ErrorActionPreference = 'Stop' }
-Write-Host $test
-if (-not $ok) { throw 'nginx -t failed: the config has an error (see above). Nothing was started. Send the message above to fix it.' }
-Write-Ok 'nginx config test passed'
+$test = Test-NginxConfig
+if (-not $test.Ok) {
+  Write-Host $test.Text
+  throw 'nginx -t failed: the config has an error (see above). Nothing was started. Send the message above to fix it.'
+}
+if ($test.PortBusy) { Write-Ok 'nginx config is correct (port 80 is still used by IIS: expected until step 4)' }
+else { Write-Ok 'nginx config test passed' }
 
 $nginxXml = @"
 <service>

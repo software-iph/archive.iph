@@ -77,6 +77,23 @@ function Set-EnvValue([string]$envFile, [string]$key, [string]$value) {
   [IO.File]::WriteAllLines($envFile, [string[]]$lines, (New-Object Text.UTF8Encoding($false)))
 }
 
+# nginx -t: checks the config. On Windows it also tries to open the ports, so while IIS still holds
+# port 80 (before step 4) it fails with "bind() ... failed" even when the config is fine.
+# Returns @{ Ok; PortBusy; Text }: Ok = config is correct; PortBusy = only the port was the problem.
+function Test-NginxConfig {
+  $exe = Join-Path $NginxDir 'nginx.exe'
+  Push-Location $NginxDir
+  try { $text = (cmd.exe /c "`"$exe`" -t 2>&1") -join "`n"; $code = $LASTEXITCODE } finally { Pop-Location }
+  $syntaxOk = $text -match 'syntax is ok'
+  $emerg = @($text -split "`n" | Where-Object { $_ -match '\[emerg\]' })
+  $onlyBind = $emerg.Count -gt 0 -and -not ($emerg | Where-Object { $_ -notmatch 'bind\(\) to .* failed' })
+  [pscustomobject]@{
+    Ok       = ($code -eq 0) -or ($syntaxOk -and $onlyBind)
+    PortBusy = ($code -ne 0) -and $syntaxOk -and $onlyBind
+    Text     = $text
+  }
+}
+
 function Write-Step([string]$text) { Write-Host ''; Write-Host "== $text" -ForegroundColor Cyan }
 function Write-Ok([string]$text)   { Write-Host "   OK  $text" -ForegroundColor Green }
 function Write-Warn2([string]$text) { Write-Host "   !!  $text" -ForegroundColor Yellow }

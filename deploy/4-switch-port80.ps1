@@ -59,12 +59,11 @@ if ($installedApps.Count -eq 0) { throw 'No system installed yet. Nothing was ch
 foreach ($app in $installedApps) {
   if ((Get-Service $app.Service).Status -ne 'Running') { throw "$($app.Service) is not running (step 3). Nothing was changed." }
 }
-Write-Ok 'both IPH services are running'
-Push-Location $NginxDir
-$ErrorActionPreference = 'Continue'
-try { $test = & (Join-Path $NginxDir 'nginx.exe') -t 2>&1 | Out-String; $ok = ($LASTEXITCODE -eq 0) } finally { Pop-Location; $ErrorActionPreference = 'Stop' }
-if (-not $ok) { Write-Host $test; throw 'nginx config test failed. Nothing was changed.' }
-Write-Ok 'nginx config test passed'
+Write-Ok "IPH services running: $(($installedApps | ForEach-Object { $_.Service }) -join ', ')"
+# (port 80 is still IIS's here, so "port busy" is expected)
+$test = Test-NginxConfig
+if (-not $test.Ok) { Write-Host $test.Text; throw 'nginx config test failed. Nothing was changed.' }
+Write-Ok 'nginx config is correct'
 
 # ---------- switch ----------
 Write-Step "Stopping IIS '$site' (Naas-FRQ-Web keeps running)"
