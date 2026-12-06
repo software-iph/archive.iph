@@ -54,7 +54,9 @@ if ($Undo) {
 
 # ---------- checks before changing anything ----------
 Write-Step 'Checks'
-foreach ($app in $Apps) {
+$installedApps = Get-InstalledApps
+if ($installedApps.Count -eq 0) { throw 'No system installed yet. Nothing was changed.' }
+foreach ($app in $installedApps) {
   if ((Get-Service $app.Service).Status -ne 'Running') { throw "$($app.Service) is not running (step 3). Nothing was changed." }
 }
 Write-Ok 'both IPH services are running'
@@ -89,7 +91,7 @@ Start-Sleep -Seconds 3
 # ---------- test ----------
 Write-Step 'Test'
 $failed = $false
-foreach ($app in $Apps) {
+foreach ($app in $installedApps) {
   $page = Get-SiteStatus $app.HostName '/'
   $api = Get-SiteStatus $app.HostName '/api/auth/me'
   # website must be 200; the API must answer (401 = needs login, which is correct), not 502/504/0

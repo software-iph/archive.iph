@@ -47,6 +47,9 @@ if (Test-Path $localSettings) { . $localSettings }
 
 function Get-AppDir($app) { Join-Path $IphRoot $app.Repo }
 
+# Systems installed on this server (step 2 done: server\.env exists).
+function Get-InstalledApps { @($Apps | Where-Object { Test-Path (Join-Path (Get-AppDir $_) 'server\.env') }) }
+
 # Read DATABASE_URL from a server\.env file -> user, password, host, port, database.
 function Get-DbInfo([string]$envFile) {
   $line = Get-Content $envFile -Encoding UTF8 | Where-Object { $_ -match '^\s*DATABASE_URL\s*=' } | Select-Object -First 1

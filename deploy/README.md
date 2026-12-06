@@ -35,21 +35,26 @@ Every script is run on the server in **PowerShell as administrator**:
 |---|---|---|---|---|
 | 0 | Server | `0-save-server-state.ps1`: saves nginx, IIS settings, services, ports | none | - |
 | 1 | Current PC | `1-export-from-this-pc.ps1`: databases, uploads, `.env` files, code of the coding system -> `Desktop\IPH-TRANSFER_...` | none | delete the folder |
-| 2 | Server | clone, then `2-install-apps.ps1 -TransferDir <folder>`: code, databases (own users), uploads, build | none (new folders, new databases) | delete `C:\IPH\<system>`, drop databases/users `iph_*` |
+| 2 | Server | clone, then `2-install-apps.ps1 -Fresh` (empty databases, new settings) or `-TransferDir <folder>` (old data from step 1). Then, fresh only: create the archive's main admin | none (new folders, new databases) | delete `C:\IPH\<system>`, drop databases/users `iph_*` |
 | 3 | Server | `3-install-services.ps1`: services for both systems, prepares nginx (not started), firewall port 80 | none | see the top of the script |
 | 4 | Server, **after hours** | `4-switch-port80.ps1`: IIS welcome site off, nginx on | low | `4-switch-port80.ps1 -Undo` (1 minute) |
 | 5 | Server | `5-install-tasks.ps1`: nightly backup + health check, runs one backup | none | see the top of the script |
 | 6 | Other PCs | test both names (sign-in with code, upload, search, export) | - | - |
 | 7 | Current PC | stop the old copies; keep them off for 2 weeks as a fallback. **Never run both** | - | start them again |
 
-Step 1 (transfer folder) is moved by USB. It holds passwords: delete it after step 2.
+Step 1 is only for moving old data. Its folder is moved by USB and holds passwords: delete it after step 2.
 
-Step 2 starts with:
+Step 2, fresh start (empty databases):
 
 ```powershell
 git clone https://github.com/software-iph/archive.iph.git C:\IPH\ARCHIVE-SYSTM
-powershell -ExecutionPolicy Bypass -File C:\IPH\ARCHIVE-SYSTM\deploy\2-install-apps.ps1 -TransferDir "C:\IPH-TRANSFER_..."
+powershell -ExecutionPolicy Bypass -File C:\IPH\ARCHIVE-SYSTM\deploy\2-install-apps.ps1 -Fresh
+cd C:\IPH\ARCHIVE-SYSTM\server
+npm run create-admin -- "admin@example.com" "Name" "a-strong-password"
 ```
+
+A system with no GitHub address and no transfer folder (the coding system, for now) is skipped
+and can be installed later.
 
 It asks for the password of the PostgreSQL `postgres` user on the server (PostgreSQL 18, not BioTime).
 

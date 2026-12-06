@@ -45,8 +45,10 @@ function Wait-Port([int]$port, [int]$seconds = 40) {
   return $false
 }
 
-# ---------- the two Node servers ----------
-foreach ($app in $Apps) {
+# ---------- the Node servers (systems installed by step 2) ----------
+$installedApps = Get-InstalledApps
+if ($installedApps.Count -eq 0) { throw 'No system installed yet (run step 2 first)' }
+foreach ($app in $installedApps) {
   $serverDir = Join-Path (Get-AppDir $app) 'server'
   $tsx = Join-Path $serverDir 'node_modules\tsx\dist\cli.mjs'
   if (-not (Test-Path $tsx)) { throw "Not installed yet: $tsx (run step 2 first)" }
