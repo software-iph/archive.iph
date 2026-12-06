@@ -69,7 +69,7 @@ Do not change `JWT_SECRET` in `server/.env` later: the authenticator keys are en
 ## Features
 
 - **Search inside files:** the search box also finds words inside attached **PDF** and **Word (.docx)** files. Results found that way are marked "وجدت الكلمة داخل الملف". Scanned PDFs (photos of paper) have no text, so they are not searched inside.
-- **Excel export:** **تصدير Excel** downloads the records shown (current folder, search and filters) as an `.xlsx` file.
+- **Excel export:** **تصدير Excel** opens a window to choose what goes into the file: date range, incoming/outgoing, search words, subfolders, and oldest or newest first ("كم سجلا سيتم تصديره؟" shows the count first). The file has a title block with the chosen filters, coloured incoming/outgoing cells, a totals row, filter arrows on every column, and prints on A4 landscape with the header on every page.
 - **Print the form:** open a record → **طباعة النموذج** prints it on A4 as the archive paper form, with signature and stamp lines.
 - **Summary:** **الملخص** shows totals, incoming/outgoing by month (last 12 months) and by main folder. Each user only sees folders they can open.
 - **Dates** are shown and typed as day/month/year (e.g. `01/12/2026`); the calendar button still works.
