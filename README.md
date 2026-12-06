@@ -42,6 +42,25 @@ Then log in and:
 2. **الأرشيف** → **مجلد رئيسي جديد** → give it a name and choose its owner.
 3. The owner logs in, creates subfolders and users, and gives permissions in **إعدادات المجلد**.
 
+## Two-step sign-in (Google Authenticator)
+
+The **main admin** and **every folder owner** must use a code from an authenticator app (Google Authenticator, Microsoft Authenticator, ...). Normal users sign in with their password only.
+
+- **First sign-in:** after the password, the page shows a QR code. Scan it in the app, then type the 6-digit code. Done once.
+- **Every sign-in after that:** password, then the 6-digit code from the app.
+- **Someone becomes a folder owner:** they are asked to set it up at their next sign-in.
+- **Lost phone:** the main admin opens **المستخدمون** and clicks **إعادة ضبط التحقق** for that person. They scan a new QR code at the next sign-in.
+- **The main admin lost their own phone** (and there is no other admin):
+
+```powershell
+cd "C:\Users\Muetaz layyas\Desktop\ARCHIVE-SYSTM\server"
+npm run reset-mfa -- "admin@example.com"
+```
+
+5 wrong codes in a row lock the code step for 5 minutes. Turning it on and every reset are written in **سجل العمليات**.
+
+Do not change `JWT_SECRET` in `server/.env` later: the authenticator keys are encrypted with it, so everyone would have to set up the app again.
+
 ## On a new computer
 
 1. Install Node.js and PostgreSQL.
