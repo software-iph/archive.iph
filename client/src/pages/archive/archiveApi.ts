@@ -1,7 +1,7 @@
 import axios from 'axios';
 
-// The archive server runs on port 3002 (see server/.env).
-export const SERVER = `http://${window.location.hostname}:3002/api`;
+// Same address as the website: nginx (production) or the Vite proxy (development) sends /api to the server.
+export const SERVER = "/api";
 export const API = `${SERVER}/archive`;
 export const AUTH_API = `${SERVER}/auth`;
 export const auth = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } });

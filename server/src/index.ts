@@ -20,6 +20,8 @@ const MIN_PASSWORD_LENGTH = 6;
 const PORT = Number(process.env.PORT || 3002);
 
 const app = express();
+// Behind nginx (same computer): take the user's real address from X-Forwarded-For.
+app.set("trust proxy", "loopback");
 const allowedOrigins = process.env.CORS_ORIGIN?.split(",").map(o => o.trim()).filter(Boolean);
 app.use(cors(allowedOrigins && allowedOrigins.length > 0 ? { origin: allowedOrigins } : undefined));
 app.use(express.json());
@@ -155,6 +157,8 @@ app.use((err: any, req: any, res: any, next: any) => {
   res.status(500).json({ error: "حدث خطأ في الخادم" });
 });
 
-app.listen(PORT, "0.0.0.0", () => {
-  console.log(`Archive server running on http://0.0.0.0:${PORT}`);
+// HOST=127.0.0.1 on the server, so only nginx can reach it. Default: all network cards (development).
+const HOST = process.env.HOST || "0.0.0.0";
+app.listen(PORT, HOST, () => {
+  console.log(`Archive server running on http://${HOST}:${PORT}`);
 });

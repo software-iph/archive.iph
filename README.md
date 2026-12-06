@@ -75,6 +75,14 @@ Do not change `JWT_SECRET` in `server/.env` later: the authenticator keys are en
 - **Dates** are shown and typed as day/month/year (e.g. `01/12/2026`); the calendar button still works.
 - **Drag and drop** files onto the new-record form or onto an open record's file list.
 
+## On the server (IPH-SVR-01)
+
+The server runs the archive and the coding system as Windows services behind nginx, at
+**http://archive.iph.local** and **http://coding.iph.local**, with a health check and nightly backups.
+Everything is in [`deploy/`](deploy/README.md): the steps, what each one changes, and how to undo it.
+
+Updates go through GitHub: push here, then on the server run `deploy\update.ps1`.
+
 ## On a new computer
 
 1. Install Node.js and PostgreSQL.
