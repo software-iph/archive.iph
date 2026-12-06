@@ -58,6 +58,7 @@ function Invoke-OpenSsl([string[]]$sslArgs) {
 if ($Undo) {
   Write-Step 'UNDO: back to http'
   Use-NginxConf (Join-Path $PSScriptRoot 'nginx\iph-apps.conf')
+  Set-Content -Path (Join-Path $SslDir 'https-off') -Value "HTTPS switched off by step 7 -Undo on $(Get-Date -Format 'yyyy-MM-dd HH:mm')"
   Write-Ok 'archive is on http again (http://archive.iph.local, http://172.18.75.33:5174)'
   Write-Host "The certificate stays in $SslDir; step 7 with -CertFile turns HTTPS on again." -ForegroundColor Yellow
   return
@@ -112,6 +113,7 @@ if ((Resolve-Path $CaFile).Path -ne $pcCaFile) { Copy-Item $CaFile $pcCaFile -Fo
 Write-Ok "certificate saved: $crt"
 
 Write-Step 'Switching nginx to HTTPS'
+Remove-Item (Join-Path $SslDir 'https-off') -ErrorAction SilentlyContinue
 Use-NginxConf (Join-Path $PSScriptRoot 'nginx\iph-apps-https.conf')
 
 # firewall 443 (5174 and 80 are already open from step 3)
