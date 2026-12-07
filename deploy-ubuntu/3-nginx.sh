@@ -32,24 +32,46 @@ fi
 # awk: rewrite one nginx file. Prints the new file; reports changes on stderr.
 read -r -d '' AWK <<'AWKEOF' || true
 function is80(l) { return l ~ /^[ \t]*listen[ \t]+(\[::\]:|\*:|0\.0\.0\.0:|[0-9.]+:)?80([ \t][^;]*)?;/ }
-function generic(names,   n, a, i) {      # server_name only "_", localhost, an IP, or nothing
-  if (names == "") return 1
-  n = split(names, a, /[ \t]+/)
-  for (i = 1; i <= n; i++) if (a[i] != "" && a[i] !~ /^(_|localhost|[0-9.]+|\[[0-9a-f:]*\])$/) return 0
-  return 1
+# "_", localhost or an IP address: these catch requests by address, which must go to the archive
+function isgen(tok) { return tok ~ /^(_|localhost|[0-9.]+|\[[0-9a-f:]*\])$/ }
+# server_name tokens of one line (comments removed), joined by spaces; keep only real names if realonly
+function names_of(l, realonly,   t, a, k, i, out) {
+  t = l; sub(/^[ \t]*server_name[ \t]+/, "", t); sub(/;.*/, "", t)
+  k = split(t, a, /[ \t]+/); out = ""
+  for (i = 1; i <= k; i++) if (a[i] != "" && (!realonly || !isgen(a[i]))) out = out (out == "" ? "" : " ") a[i]
+  return out
 }
-function flush(   i, n80, nother, nlisten, names, l, def) {
-  n80 = 0; nother = 0; nlisten = 0; names = ""; def = 0
+function flush(   i, n80, nother, nlisten, names, real, ngen, l, def, a, k, j, ind, r) {
+  n80 = 0; nother = 0; nlisten = 0; names = ""; real = ""; ngen = 0; def = 0
   for (i = 1; i <= n; i++) {
     l = buf[i]; sub(/#.*/, "", l)
     if (l ~ /^[ \t]*listen[ \t]/) { nlisten++; if (is80(l)) { n80++; if (l ~ /default_server/) def = 1 } else nother++ }
-    if (l ~ /^[ \t]*server_name[ \t]/) { t = l; sub(/^[ \t]*server_name[ \t]+/, "", t); sub(/;.*/, "", t); names = names " " t; gsub(/^ +| +$/, "", names) }
+    if (l ~ /^[ \t]*server_name[ \t]/) {
+      names = names (names == "" ? "" : " ") names_of(l, 0)
+      r = names_of(l, 1); if (r != "") real = real (real == "" ? "" : " ") r
+    }
   }
+  k = split(names, a, / /); for (j = 1; j <= k; j++) if (a[j] != "" && isgen(a[j])) ngen++
+  if (names == "") ngen = 1                  # no server_name = answers any name
   if (nlisten == 0) n80 = 1                  # no listen line = port 80
   if (n80 == 0) { for (i = 1; i <= n; i++) print buf[i]; return }
-  if (!generic(names) && !def) {             # own domain name on port 80: no conflict, keep
+  if (real != "" && ngen == 0 && !def) {     # only its own domain names on port 80: no conflict, keep
     for (i = 1; i <= n; i++) print buf[i]
     printf("  keep   %s: server \"%s\" (own name on port 80)\n", FILENAME, names) > "/dev/stderr"; return
+  }
+  if (real != "") {                          # own names + IP/_ : keep port 80 for its own names only
+    for (i = 1; i <= n; i++) {
+      l = buf[i]; sub(/#.*/, "", l)
+      if (l ~ /^[ \t]*server_name[ \t]/) {
+        print MARK " " buf[i]
+        r = names_of(l, 1)
+        if (r != "") { ind = buf[i]; sub(/[^ \t].*/, "", ind); print ind "server_name " r ";" }
+      } else if (is80(l) && l ~ /default_server/) {
+        print MARK " " buf[i]; t = buf[i]; sub(/[ \t]+default_server/, "", t); print t
+      } else print buf[i]
+    }
+    printf("  change %s: server \"%s\" keeps port 80 only for \"%s\" (the address goes to the archive)\n", FILENAME, names, real) > "/dev/stderr"
+    return
   }
   if (nother > 0) {                          # e.g. 80 + 5170: drop only the port-80 lines
     for (i = 1; i <= n; i++) { l = buf[i]; sub(/#.*/, "", l); if (is80(l)) print MARK " " buf[i]; else print buf[i] }
