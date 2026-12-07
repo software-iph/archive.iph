@@ -1,0 +1,2 @@
+# shell scripts must keep Linux line endings
+deploy-ubuntu/*.sh text eol=lf
