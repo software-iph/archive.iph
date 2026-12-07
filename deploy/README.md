@@ -5,7 +5,7 @@ with local names, services that restart by themselves, a health check and nightl
 
 | Name | System | Inside the server |
 |---|---|---|
-| http://172.18.75.33 (after step 8), http://172.18.75.33:5174 or http://archive.iph.local | Mail archive | nginx -> `C:\IPH\ARCHIVE-SYSTM` (API 127.0.0.1:3002) |
+| **https://archive.iph-ly.com** (after step 9); before that http://archive.iph-ly.com, http://172.18.75.33, http://172.18.75.33:5174 | Mail archive | nginx -> `C:\IPH\ARCHIVE-SYSTM` (API 127.0.0.1:3002) |
 | http://coding.iph.local | Coding system | nginx -> `C:\IPH\CODE-SYSTM2` (API 127.0.0.1:3001) |
 
 Not touched: Naas-FRQ-Web (IIS, 5204), BioTime, MySQL, Veeam, the IT asset app, Hyper-V.
@@ -42,6 +42,7 @@ Every script is run on the server in **PowerShell as administrator**:
 | 6 | Other PCs | test both names (sign-in with code, upload, search, export) | - | - |
 | 7 | Current PC | stop the old copies; keep them off for 2 weeks as a fallback. **Never run both** | - | start them again |
 | 8 | Server | `8-ip-port80.ps1`: http://172.18.75.33 (no port) opens the archive. Removes the address from the old IT-asset block in nginx.conf (the asset app stays on its own ports) | low | `8-ip-port80.ps1 -Undo` |
+| 9 | Server | `9-https-letsencrypt.ps1`: real HTTPS for https://archive.iph-ly.com (Let's Encrypt), renews itself. See **HTTPS** below | low | `9-https-letsencrypt.ps1 -Undo` |
 
 Step 1 is only for moving old data. Its folder is moved by USB and holds passwords: delete it after step 2.
 
@@ -119,7 +120,35 @@ The password is in `C:\IPH\ARCHIVE-SYSTM\server\.env` (DATABASE_URL). Uploaded f
 
 ---
 
-## HTTPS
+## HTTPS (step 9, the one to use)
+
+A real, free certificate from Let's Encrypt for **archive.iph-ly.com**: the lock shows on every PC and
+phone, nothing to install on them. It renews itself.
+
+DNS of iph-ly.com (panel at ns.ly), already done: `archive` A `172.18.75.33`.
+
+On the server, PowerShell as administrator:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File C:\IPH\ARCHIVE-SYSTM\deploy\9-https-letsencrypt.ps1
+```
+
+1. It installs Posh-ACME, asks you to accept the Let's Encrypt terms (type `YES`).
+2. It prints **one CNAME record**: add it at ns.ly (Name `_acme-challenge.archive`, Type CNAME,
+   Content as printed). It waits until ns.ly shows it. This record stays forever; do not delete it.
+3. It gets the certificate, switches nginx to HTTPS and creates the task **IPH Certificate Renew**
+   (every day 03:30; renews about 30 days before the end). Log: `C:\IPH\logs\cert-renew.log`.
+
+After it: everyone uses **https://archive.iph-ly.com**. The old addresses are sent there.
+The health check warns in `health.log` if the certificate gets under 20 days (renewal failing).
+
+Nothing is opened to the internet: Let's Encrypt checks the domain through DNS only (via
+auth.acme-dns.io, which can only answer that one check record). The archive stays reachable only
+inside the company network.
+
+Undo (back to http): `9-https-letsencrypt.ps1 -Undo`. On again: run it without `-Undo`.
+
+## HTTPS with a local CA (steps 6-7, replaced by step 9)
 
 The certificate is signed by the company CA **IPH-Root-CA** (the same CA as bio/ossd/hr.iph.local).
 

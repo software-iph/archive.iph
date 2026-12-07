@@ -60,8 +60,7 @@ if ($changed -gt 0) {
 }
 
 # our site config (http or https, as it is now)
-$httpsOn = (Test-Path (Join-Path $SslDir 'iph-apps.crt')) -and -not (Test-Path (Join-Path $SslDir 'https-off'))
-$confSource = if ($httpsOn) { 'nginx\iph-apps-https.conf' } else { 'nginx\iph-apps.conf' }
+$confSource = Get-SiteConf
 Copy-Item (Join-Path $PSScriptRoot $confSource) (Join-Path $NginxDir 'conf\iph-apps.conf') -Force
 Write-Ok "site config: $confSource"
 
@@ -87,7 +86,7 @@ if (-not $Undo) {
     $body = (New-Object IO.StreamReader($res.GetResponseStream())).ReadToEnd(); $loc = $res.Headers['Location']; $res.Close()
     $ours = [IO.File]::ReadAllText((Join-Path (Get-AppDir ($Apps | Where-Object { $_.Key -eq 'archive' })) 'client\dist\index.html'))
     if ($code -eq 200 -and $body -eq $ours) { Write-Ok "http://$ServerIp/ shows the archive" }
-    elseif ($code -eq 301 -and $loc -like "https://$ServerIp*") { Write-Ok "http://$ServerIp/ goes to $loc (HTTPS is on)" }
+    elseif ($code -eq 301 -and ($loc -like "https://$ServerIp*" -or $loc -like "https://$PublicHost*")) { Write-Ok "http://$ServerIp/ goes to $loc (HTTPS is on)" }
     else { Write-Warn2 "http://$ServerIp/ answered $code $loc - not the archive. Undo with -Undo, or send me this output." }
   } catch { Write-Warn2 "test failed: $($_.Exception.Message)" }
 }

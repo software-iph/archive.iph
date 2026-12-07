@@ -68,6 +68,14 @@ if ((Get-Date).Minute -lt 5) {
       if ($days -lt 30) { Write-Log "WARNING: the HTTPS certificate ends in $days days ($($cert.NotAfter.ToString('yyyy-MM-dd'))). Run step 6 -Force, have IT sign it, then step 7." }
     } catch { Write-Log "certificate check: $($_.Exception.Message)" }
   }
+  # Let's Encrypt (step 9): renews itself about 30 days before the end, so < 20 days means renewal is failing
+  if (Test-Path $LeCrt) {
+    try {
+      $cert = New-Object Security.Cryptography.X509Certificates.X509Certificate2($LeCrt)
+      $days = [int]($cert.NotAfter - (Get-Date)).TotalDays
+      if ($days -lt 20) { Write-Log "WARNING: the $PublicHost certificate ends in $days days ($($cert.NotAfter.ToString('yyyy-MM-dd'))) and was not renewed. See C:\IPH\logs\cert-renew.log; run 9-https-letsencrypt.ps1 -Renew." }
+    } catch { Write-Log "certificate check ($LeCrt): $($_.Exception.Message)" }
+  }
 
   $mark = Join-Path $BackupDir 'last-success.txt'
   if (Test-Path $mark) {

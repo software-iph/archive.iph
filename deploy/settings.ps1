@@ -42,6 +42,14 @@ $SslDir        = 'C:\IPH\ssl'                                   # iph-apps.key (
 $OpenSsl       = 'C:\Program Files\Git\usr\bin\openssl.exe'     # comes with Git for Windows
 $CompanyRootCa = 'C:\nginx-1.30.2\SSL\hostercer\ca.pem'         # IPH-Root-CA certificate (public)
 
+# HTTPS with a public certificate (Let's Encrypt, step 9) for the real domain.
+# DNS at ns.ly: "archive" A 172.18.75.33, and (step 9 tells you) a CNAME for _acme-challenge.archive.
+$PublicHost    = 'archive.iph-ly.com'
+$LeDir         = 'C:\IPH\ssl\letsencrypt'                       # Posh-ACME data: account, acme-dns registration, certificates
+$LeCrt         = 'C:\IPH\ssl\le-archive.crt'                    # certificate + chain used by nginx
+$LeKey         = 'C:\IPH\ssl\le-archive.key'                    # private key used by nginx
+$AcmeDnsServer = 'auth.acme-dns.io'                             # answers the Let's Encrypt DNS check for us (renewal without touching DNS)
+
 # Logs (services, health check)
 $LogDir = 'C:\IPH\logs'
 
@@ -99,6 +107,18 @@ function Test-NginxConfig {
     PortBusy = ($code -ne 0) -and $syntaxOk -and $onlyBind
     Text     = $text
   }
+}
+
+# Which site config nginx should use now (file in deploy\nginx\):
+#   C:\IPH\ssl\https-off exists (step 7/9 -Undo) -> plain http
+#   Let's Encrypt certificate (step 9)            -> iph-apps-le.conf     (https://archive.iph-ly.com)
+#   own/company CA certificate (step 7)           -> iph-apps-https.conf
+#   nothing                                       -> iph-apps.conf        (http)
+function Get-SiteConf {
+  if (Test-Path (Join-Path $SslDir 'https-off')) { return 'nginx\iph-apps.conf' }
+  if ((Test-Path $LeCrt) -and (Test-Path $LeKey)) { return 'nginx\iph-apps-le.conf' }
+  if (Test-Path (Join-Path $SslDir 'iph-apps.crt')) { return 'nginx\iph-apps-https.conf' }
+  return 'nginx\iph-apps.conf'
 }
 
 function Write-Step([string]$text) { Write-Host ''; Write-Host "== $text" -ForegroundColor Cyan }
