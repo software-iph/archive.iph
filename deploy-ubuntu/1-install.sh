@@ -11,6 +11,7 @@
 set -euo pipefail
 . "$(dirname "$0")/settings.sh"
 need_root "$@"
+KIT=$(dirname "$(readlink -f "$0")")
 
 RESTORE_DB=""; RESTORE_UPLOADS=""
 while [ $# -gt 0 ]; do
@@ -145,4 +146,4 @@ if [ "${users:-0}" = "0" ]; then
   echo "${c_warn}Create the first main admin (your email, name, password):${c_off}"
   echo "   cd $APP_DIR/server && sudo -u $APP_USER -H env PATH=$NODE_DIR/bin:\$PATH npm run create-admin -- \"admin@iph-ly.com\" \"Name\" \"a-strong-password\""
 fi
-echo "Next:  sudo bash $(dirname "$(readlink -f "$0")")/2-services.sh"
+echo "Next:  sudo bash $KIT/2-services.sh"
