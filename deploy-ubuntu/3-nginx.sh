@@ -14,6 +14,7 @@
 # nginx is tested before reloading; if the test fails, the copy is put back.
 set -euo pipefail
 . "$(dirname "$0")/settings.sh"
+. "$(dirname "$0")/nginx-site.sh"
 need_root "$@"
 MODE="${1:-apply}"
 MARK="# [iph-archive]"
@@ -124,56 +125,14 @@ if grep -qE '^\s*listen\s+([^;]*:)?80(\s|;)' /etc/nginx/nginx.conf; then
 fi
 [ $changed -eq 1 ] || ok "no other site uses port 80"
 
-# the archive site
-SITE=$(cat <<EOF
-# IPH mail archive - written by deploy-ubuntu/3-nginx.sh
-# http://$SERVER_IP and http://$PUBLIC_HOST -> archive website; /api -> Node on 127.0.0.1:$API_PORT
-server {
-    listen       80 default_server;
-    listen       [::]:80 default_server;
-    server_name  $SERVER_IP $PUBLIC_HOST $OTHER_NAMES _;
-
-    root   $APP_DIR/client/dist;
-    index  index.html;
-
-    # up to 10 files of 20 MB in one upload
-    client_max_body_size 210m;
-
-    location /api/ {
-        proxy_pass         http://127.0.0.1:$API_PORT;
-        proxy_http_version 1.1;
-        proxy_set_header   Host              \$host;
-        proxy_set_header   X-Real-IP         \$remote_addr;
-        # replace (not append) so a browser cannot fake its address for the login lock
-        proxy_set_header   X-Forwarded-For   \$remote_addr;
-        proxy_set_header   X-Forwarded-Proto \$scheme;
-        proxy_read_timeout 300s;
-        proxy_send_timeout 300s;
-        proxy_request_buffering off;
-    }
-
-    # built files have a hash in their name: cache them
-    location /assets/ {
-        expires    30d;
-        add_header Cache-Control "public, immutable";
-        try_files  \$uri =404;
-    }
-
-    # the website (React): every page is index.html
-    location / {
-        add_header Cache-Control "no-cache";
-        try_files  \$uri \$uri/ /index.html;
-    }
-}
-EOF
-)
+# the archive site (http now; https after step 4)
 if [ "$MODE" = "--dry-run" ]; then
   echo "  new    $NGINX_SITE (archive on port 80)"
   echo; echo "Dry run: nothing changed."; exit 0
 fi
-echo "$SITE" > "$NGINX_SITE"
+mode=$(write_archive_site)
 ln -sfn "$NGINX_SITE" "$NGINX_LINK"
-ok "$NGINX_SITE"
+ok "$NGINX_SITE ($mode)"
 
 if ! nginx -t 2>&1 | sed 's/^/  /'; then :; fi
 if ! nginx -t >/dev/null 2>&1; then

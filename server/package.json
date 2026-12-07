@@ -8,6 +8,7 @@
     "start": "tsx src/index.ts",
     "create-admin": "tsx scripts/create-admin.ts",
     "reset-mfa": "tsx scripts/reset-mfa.ts",
+    "reset-password": "tsx scripts/reset-password.ts",
     "db:push": "prisma db push"
   },
   "keywords": [],

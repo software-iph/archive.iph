@@ -58,7 +58,21 @@ sudo bash 1-install.sh --restore-db /path/archive_db.dump --restore-uploads /pat
 
 **Copy the backups off the server** (another PC or a NAS): a backup on the same disk is lost with the disk.
 
-## HTTPS (later)
+## HTTPS (step 4)
 
-`archive.iph-ly.com` points to a private address (172.18.75.33), so Let's Encrypt can only check it through DNS.
-That is a separate step, added after the archive is working over http.
+```bash
+sudo bash /opt/iph/archive/deploy-ubuntu/4-https.sh    # run 1: shows ONE record to add at ns.ly
+sudo bash /opt/iph/archive/deploy-ubuntu/4-https.sh    # run 2, after adding it: certificate + https on
+```
+
+`archive.iph-ly.com` points to a private address, so Let's Encrypt checks a DNS record instead of visiting the server.
+acme-dns (auth.acme-dns.io) answers that check, so renewals (automatic, `certbot.timer`) need no work at ns.ly.
+After step 4 every http address redirects to https://archive.iph-ly.com. Undo: `4-https.sh --undo`.
+
+## Forgot the admin password
+
+```bash
+cd /opt/iph/archive/server
+sudo -u iph-archive -H env PATH=/opt/iph/node/bin:$PATH npm run reset-password             # lists admin emails
+sudo -u iph-archive -H env PATH=/opt/iph/node/bin:$PATH npm run reset-password -- "email"  # asks for a new password
+```
