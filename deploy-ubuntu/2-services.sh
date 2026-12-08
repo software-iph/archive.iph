@@ -42,7 +42,7 @@ EOF
 ok "/etc/systemd/system/$SERVICE.service"
 
 step "nightly backup"
-install -m 755 "$KIT/backup.sh" /usr/local/sbin/iph-archive-backup
+install_backup_tools "$KIT"
 cat > /etc/systemd/system/iph-archive-backup.service <<EOF
 [Unit]
 Description=IPH Archive backup (database + uploaded files)
@@ -63,9 +63,7 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 EOF
-# the backup script reads the settings from here
-install -m 644 "$KIT/settings.sh" "$CONF_DIR/settings.sh"
-ok "backup at 02:00 into $BACKUP_DIR (kept $KEEP_DAYS days)"
+ok "backup at 02:00 into $BACKUP_DIR; for the USB copy run 5-usb-setup.sh"
 
 step "start on boot"
 systemctl daemon-reload

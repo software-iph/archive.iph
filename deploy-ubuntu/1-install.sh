@@ -6,6 +6,7 @@
 # With old data:
 #   sudo bash 1-install.sh --restore-db /path/archive.dump  [--restore-uploads /path/uploads-folder-or.tar.gz]
 #   (.dump = pg_dump -Fc, or .sql = plain pg_dump)
+#   add --restore-env /path/server.env to reuse the old settings and keys (see README "Restore")
 #
 # Safe to run again: it skips what is already done. It never deletes an existing database.
 set -euo pipefail
@@ -13,11 +14,12 @@ set -euo pipefail
 need_root "$@"
 KIT=$(dirname "$(readlink -f "$0")")
 
-RESTORE_DB=""; RESTORE_UPLOADS=""
+RESTORE_DB=""; RESTORE_UPLOADS=""; RESTORE_ENV=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --restore-db) RESTORE_DB=$(readlink -f "$2"); shift 2 ;;
     --restore-uploads) RESTORE_UPLOADS=$(readlink -f "$2"); shift 2 ;;
+    --restore-env) RESTORE_ENV=$(readlink -f "$2"); shift 2 ;;
     *) die "unknown option $1" ;;
   esac
 done
@@ -83,6 +85,10 @@ fi
 
 step "5. settings (server/.env)"
 ENV="$APP_DIR/server/.env"
+if [ -n "$RESTORE_ENV" ] && [ ! -f "$ENV" ]; then
+  install -o "$APP_USER" -g "$APP_USER" -m 600 "$RESTORE_ENV" "$ENV"
+  ok ".env restored from the backup (same JWT_SECRET: two-step sign-in keeps working)"
+fi
 if [ ! -f "$ENV" ]; then
   install -o "$APP_USER" -g "$APP_USER" -m 600 "$APP_DIR/server/.env.example" "$ENV"
   env_set JWT_SECRET "\"$(openssl rand -hex 32)\""

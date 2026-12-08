@@ -15,7 +15,7 @@ Everything starts by itself when the server boots (after a power cut too) and re
 | Settings and secrets | `/opt/iph/archive/server/.env` (readable only by the `iph-archive` user) |
 | Uploaded files and pictures | `/var/lib/iph-archive/uploads` |
 | Database | PostgreSQL `iph_archive_db`, user `iph_archive` |
-| Nightly backups (02:00, kept 30 days) | `/var/backups/iph-archive` |
+| Nightly backups (02:00) | `/var/backups/iph-archive` + encrypted backup USB |
 | Service | `iph-archive` (logs: `journalctl -u iph-archive -f`) |
 
 ---
@@ -52,11 +52,60 @@ sudo bash 1-install.sh --restore-db /path/archive_db.dump --restore-uploads /pat
 | New version from GitHub | `sudo bash /opt/iph/archive/deploy-ubuntu/update.sh` |
 | Go back to a version | `sudo bash /opt/iph/archive/deploy-ubuntu/update.sh <commit>` |
 | Backup now | `sudo iph-archive-backup` |
+| Backup status | shown at SSH login; or `sudo cat /var/backups/iph-archive/backup-log.txt` |
 | Restart the archive | `sudo systemctl restart iph-archive` |
 | Logs | `journalctl -u iph-archive -n 100` |
 | Undo the nginx change | `sudo bash /opt/iph/archive/deploy-ubuntu/3-nginx.sh --undo` |
 
-**Copy the backups off the server** (another PC or a NAS): a backup on the same disk is lost with the disk.
+## Backup
+
+Every night at 02:00 (or at the next boot if the server was off):
+
+| What | On the server (`/var/backups/iph-archive`) | On the backup USB |
+|---|---|---|
+| Database | `db/`, 30 days | 90 days |
+| Uploaded files and pictures | `files/<date>/`, 7 days | 90 days |
+| Settings and keys (`.env`, certificate login, nginx) | `secrets/`, 30 days | 90 days |
+
+Every night is a full copy, but files that did not change are shared with the night before,
+so each night only uses the space of the NEW files.
+The result is shown at every SSH login (green = OK, yellow/red = act).
+
+### Backup USB (do this once)
+
+1. Plug a USB disk into the server (64 GB or more; a USB hard disk is better than a stick).
+2. `sudo bash /opt/iph/archive/deploy-ubuntu/5-usb-setup.sh` lists the USB disks.
+3. `sudo bash /opt/iph/archive/deploy-ubuntu/5-usb-setup.sh /dev/sdX` **erases** it and prepares it.
+4. It shows a **password once**: write it on paper, keep it in a safe place (not next to the server).
+5. Leave the USB plugged in.
+
+The USB is encrypted: if it is lost or stolen, nobody can read the mail.
+This server opens it by itself every night with a key file; the paper password opens it anywhere else.
+
+**Best practice:** prepare two USB disks (run step 3 for each). Every week swap them and keep the other one
+away from the server (another office or a safe). Then a fire, theft or virus on the server cannot reach both.
+
+### Restore from a backup (server lost)
+
+On a new Ubuntu server with the USB plugged in:
+```bash
+sudo apt install -y cryptsetup
+sudo cryptsetup open /dev/sdX1 usb          # asks for the paper password
+sudo mkdir -p /mnt/usb && sudo mount /dev/mapper/usb /mnt/usb
+ls /mnt/usb/iph-archive/db /mnt/usb/iph-archive/files     # pick the newest date
+mkdir -p ~/restore && cd ~/restore
+sudo tar -xf /mnt/usb/iph-archive/secrets/secrets_<date>.tar      # old settings and keys
+
+sudo mkdir -p /opt/iph && cd /opt/iph
+sudo git clone https://github.com/software-iph/archive.iph.git archive-kit && cd archive-kit/deploy-ubuntu
+sudo bash 1-install.sh   --restore-env ~/restore/opt/iph/archive/server/.env   --restore-db /mnt/usb/iph-archive/db/archive_db_<date>.dump   --restore-uploads /mnt/usb/iph-archive/files/<date>
+sudo bash 2-services.sh && sudo bash 3-nginx.sh && sudo bash 4-https.sh
+```
+With the old `.env`, everyone signs in as before (same passwords, same authenticator app).
+For https, also copy back `~/restore/etc/iph-archive/acme-dns.env` to `/etc/iph-archive/` before step 4:
+then the ns.ly record does not need to change.
+
+**Test this once a year** on a spare PC, so you know it works.
 
 ## HTTPS (step 4)
 

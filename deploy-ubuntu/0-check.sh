@@ -46,6 +46,11 @@ grep -nE '^\s*listen\b' /etc/nginx/nginx.conf | sed 's/^/  nginx.conf: /'
 step "Firewall"
 ufw status 2>/dev/null | head -1 | sed 's/^/  /'
 
+step "Backup"
+if [ -x /etc/update-motd.d/99-iph-archive-backup ]; then /etc/update-motd.d/99-iph-archive-backup | grep .
+else warn "backup not installed (run 2-services.sh)"; fi
+[ -d "$BACKUP_DIR" ] && echo "  on the server: $(du -sh "$BACKUP_DIR" 2>/dev/null | cut -f1) in $BACKUP_DIR"
+
 step "Web pages"
 for u in "http://127.0.0.1/" "http://127.0.0.1:$ASSETS_PORT/"; do
   t=$(curl -s -m 5 "$u" | grep -io '<title>[^<]*' | head -1 | sed 's/<title>//I')

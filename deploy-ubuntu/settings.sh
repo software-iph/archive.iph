@@ -17,8 +17,16 @@ NODE_MAJOR="22"
 DATA_DIR="/var/lib/iph-archive"            # home of APP_USER
 UPLOAD_DIR="$DATA_DIR/uploads"             # uploaded files and pictures
 BACKUP_DIR="/var/backups/iph-archive"
-KEEP_DAYS=30
+KEEP_DAYS=30                               # database dumps and keys kept on the server
+KEEP_LOCAL_FILES_DAYS=7                    # daily file snapshots kept on the server (unchanged files take no extra space)
 CONF_DIR="/etc/iph-archive"
+
+# Backup USB (encrypted). Prepared once with 5-usb-setup.sh; leave it plugged in.
+USB_CONF="$CONF_DIR/usb.conf"              # IDs of the prepared USB disks (one per line)
+USB_KEY="$CONF_DIR/usb.key"                # key that opens them on this server (root only)
+USB_MOUNT="/mnt/iph-backup-usb"
+KEEP_USB_DAYS=90                           # daily copies kept on the USB
+BACKUP_STATUS="$BACKUP_DIR/status.txt"     # last result, shown at SSH login and by 0-check.sh
 
 API_PORT=3002
 DB_NAME="iph_archive_db"
@@ -62,4 +70,12 @@ env_set() {
 
 wait_port() { # port seconds
   for _ in $(seq 1 "${2:-60}"); do ss -ltn "( sport = :$1 )" | grep -q LISTEN && return 0; sleep 1; done; return 1
+}
+
+# Installs the backup command, its settings copy and the SSH-login message from a kit folder.
+install_backup_tools() { # kit_dir
+  mkdir -p "$CONF_DIR"
+  install -m 644 "$1/settings.sh" "$CONF_DIR/settings.sh"
+  install -m 755 "$1/backup.sh" /usr/local/sbin/iph-archive-backup
+  install -m 755 "$1/backup-motd.sh" /etc/update-motd.d/99-iph-archive-backup
 }

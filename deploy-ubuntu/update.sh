@@ -29,8 +29,8 @@ as_app npm ci --no-audit --no-fund
 as_app npm run build
 
 step "restart"
-# keep the kit's copy of the settings current for the backup job
-install -m 644 "$APP_DIR/deploy-ubuntu/settings.sh" "$CONF_DIR/settings.sh"
+# keep the backup command, its settings and the SSH-login message current
+install_backup_tools "$APP_DIR/deploy-ubuntu"
 systemctl restart "$SERVICE"
 sleep 2
 wait_port "$API_PORT" 60 || { journalctl -u "$SERVICE" -n 30 --no-pager; die "the archive did not start (log above). Go back:  sudo bash $0 $before"; }
