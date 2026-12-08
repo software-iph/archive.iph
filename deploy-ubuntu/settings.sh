@@ -57,7 +57,8 @@ need_root() { [ "$(id -u)" -eq 0 ] || die "run with sudo:  sudo bash $0 $*"; }
 as_app() { sudo -u "$APP_USER" -H env "PATH=$NODE_DIR/bin:/usr/local/bin:/usr/bin:/bin" "$@"; }
 
 # Value of KEY in server/.env (without quotes)
-env_get() { grep -E "^\s*$1\s*=" "$APP_DIR/server/.env" 2>/dev/null | tail -1 | sed -E "s/^\s*$1\s*=\s*//; s/^[\"']//; s/[\"']\s*$//"; }
+# (empty, not an error, when the key is missing: scripts run with "set -e -o pipefail")
+env_get() { { grep -E "^\s*$1\s*=" "$APP_DIR/server/.env" 2>/dev/null || true; } | tail -1 | sed -E "s/^\s*$1\s*=\s*//; s/^[\"']//; s/[\"']\s*$//"; }
 
 # Set KEY=VALUE in server/.env (replace or add)
 env_set() {
