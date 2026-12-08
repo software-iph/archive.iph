@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Pencil, Search, ShieldCheck, ShieldOff, UserPlus } from 'lucide-react';
+import { ArrowRight, Copy, Mail, Pencil, Search, ShieldCheck, ShieldOff, UserPlus } from 'lucide-react';
 import Modal from './Modal';
 import {
   API, auth, errorText, fetchAuthOptions, formatDate, inputClass, labelClass, primaryBtn, secondaryBtn,
-  type ArchiveUser,
+  type ArchiveUser, type InviteResult,
 } from './archiveApi';
 
 // Folder owners create and manage the users of their archive.
@@ -18,6 +18,16 @@ const ArchiveUsers = () => {
   // Microsoft sign-in on: users (not main admins) sign in with their company account, no password here.
   const [microsoft, setMicrosoft] = useState(false);
   useEffect(() => { fetchAuthOptions().then(o => setMicrosoft(o.microsoft)); }, []);
+  const [inviteResult, setInviteResult] = useState<InviteResult | null>(null);
+
+  const sendInvite = async (u: ArchiveUser) => {
+    try {
+      const res = await axios.post(`${API}/users/${u.id}/invite`, {}, auth());
+      setInviteResult({ ...res.data, email: u.email });
+    } catch (err) {
+      setError(await errorText(err, 'تعذر إرسال الدعوة'));
+    }
+  };
 
   const load = async () => {
     try {
@@ -113,6 +123,11 @@ const ArchiveUsers = () => {
                   <button className="text-xs font-semibold mr-2 px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-50" onClick={() => toggleActive(u)}>
                     {u.isActive ? 'إيقاف' : 'تفعيل'}
                   </button>
+                  {microsoft && u.role !== 'ADMIN' && u.isActive && !u.microsoftId && (
+                    <button className="text-xs font-semibold mr-2 px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-50 inline-flex items-center gap-1" onClick={() => sendInvite(u)} title="إرسال رابط الدخول إلى بريده">
+                      <Mail className="w-3.5 h-3.5" aria-hidden="true" /> دعوة
+                    </button>
+                  )}
                   {isAdmin && u.totpEnabled && (!microsoft || u.role === 'ADMIN') && (
                     <button className="text-xs font-semibold mr-2 px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-50" onClick={() => resetMfa(u)} title="للمستخدم الذي فقد هاتفه">
                       إعادة ضبط التحقق
@@ -125,14 +140,16 @@ const ArchiveUsers = () => {
         </table>
       </div>
 
-      {editing && <UserForm isAdmin={isAdmin} microsoft={microsoft} user={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
+      {editing && <UserForm isAdmin={isAdmin} microsoft={microsoft} user={editing === 'new' ? null : editing} onClose={() => setEditing(null)}
+        onSaved={result => { setEditing(null); load(); if (result) setInviteResult(result); }} />}
+      {inviteResult && <InviteDialog result={inviteResult} onClose={() => setInviteResult(null)} />}
     </div>
   );
 };
 
 type Person = { name: string; email: string; jobTitle: string };
 
-const UserForm = ({ user, isAdmin, microsoft, onClose, onSaved }: { user: ArchiveUser | null; isAdmin: boolean; microsoft: boolean; onClose: () => void; onSaved: () => void }) => {
+const UserForm = ({ user, isAdmin, microsoft, onClose, onSaved }: { user: ArchiveUser | null; isAdmin: boolean; microsoft: boolean; onClose: () => void; onSaved: (invite?: InviteResult) => void }) => {
   const [form, setForm] = useState({ name: user?.name || '', email: user?.email || '', password: '', role: 'USER' });
   const [error, setError] = useState('');
   // Only main admins have a password once Microsoft sign-in is on.
@@ -144,9 +161,12 @@ const UserForm = ({ user, isAdmin, microsoft, onClose, onSaved }: { user: Archiv
     setError('');
     try {
       const password = usesMicrosoft ? undefined : form.password || undefined;
-      if (user) await axios.put(`${API}/users/${user.id}`, { name: form.name, email: form.email, password }, auth());
-      else await axios.post(`${API}/users`, { ...form, password }, auth());
-      onSaved();
+      if (user) {
+        await axios.put(`${API}/users/${user.id}`, { name: form.name, email: form.email, password }, auth());
+        return onSaved();
+      }
+      const res = await axios.post(`${API}/users`, { ...form, password }, auth());
+      onSaved(res.data.invite ? { invite: res.data.invite, inviteText: res.data.inviteText, email: res.data.email } : undefined);
     } catch (err) {
       setError(await errorText(err, 'تعذر حفظ المستخدم'));
     }
@@ -167,7 +187,7 @@ const UserForm = ({ user, isAdmin, microsoft, onClose, onSaved }: { user: Archiv
           <input id="uemail" type="email" dir="ltr" className={inputClass} required value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} />
         </div>
         {usesMicrosoft ? (
-          <p className="text-xs text-slate-500 bg-iph-gold-cream rounded p-2">يدخل هذا المستخدم بزر «الدخول بحساب Microsoft» بنفس البريد. لا يحتاج كلمة مرور.</p>
+          <p className="text-xs text-slate-500 bg-iph-gold-cream rounded p-2">يدخل هذا المستخدم بزر «الدخول بحساب Microsoft» بنفس البريد. لا يحتاج كلمة مرور.{!user && ' بعد الحفظ تصله دعوة فيها رابط الدخول.'}</p>
         ) : (
         <div>
           <label className={labelClass} htmlFor="upass">{user ? 'كلمة مرور جديدة (اختياري)' : 'كلمة المرور'}</label>
@@ -192,6 +212,40 @@ const UserForm = ({ user, isAdmin, microsoft, onClose, onSaved }: { user: Archiv
           <button type="button" className={secondaryBtn} onClick={onClose}>إلغاء</button>
         </div>
       </form>
+    </Modal>
+  );
+};
+
+// After adding a Microsoft user (or pressing "دعوة"): says whether the email went out,
+// and always offers the invitation text to copy into Teams, WhatsApp, etc.
+const InviteDialog = ({ result, onClose }: { result: InviteResult; onClose: () => void }) => {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(result.inviteText);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
+  const status = {
+    sent: { cls: 'bg-emerald-50 border-emerald-200 text-emerald-800', text: `تم إرسال الدعوة إلى ${result.email || 'بريد المستخدم'}.` },
+    off: { cls: 'bg-iph-gold-cream border-rule text-text', text: 'إرسال البريد غير مفعل. انسخ النص وأرسله للمستخدم.' },
+    failed: { cls: 'bg-rose-50 border-rose-200 text-rose-800', text: 'تعذر إرسال البريد. انسخ النص وأرسله للمستخدم.' },
+  }[result.invite];
+  return (
+    <Modal title="دعوة المستخدم" onClose={onClose}>
+      <div className="space-y-4">
+        <div className={`p-3 border rounded-lg text-sm ${status.cls}`} role="status">{status.text}</div>
+        <div>
+          <label className={labelClass} htmlFor="invtext">نص الدعوة</label>
+          <textarea id="invtext" readOnly rows={6} className={`${inputClass} text-sm leading-relaxed`} value={result.inviteText} onFocus={e => e.currentTarget.select()} />
+        </div>
+        <div className="flex gap-3">
+          <button type="button" className={primaryBtn} onClick={copy}><Copy className="w-4 h-4" aria-hidden="true" /> {copied ? 'تم النسخ' : 'نسخ النص'}</button>
+          <button type="button" className={secondaryBtn} onClick={onClose}>إغلاق</button>
+        </div>
+      </div>
     </Modal>
   );
 };

@@ -46,6 +46,13 @@ if [ -z "$secret" ]; then
 fi
 [[ "$secret" =~ ^[A-Za-z0-9._~+/=-]+$ ]] || die "the secret has unexpected characters (copy the Value column, not the Secret ID)"
 
+cur_from=$(env_get MS_MAIL_FROM)
+echo "  Invitations: when a user is added, the archive can email them the sign-in link."
+read -rp "  Send invitations from which company mailbox (e.g. archive@iph-ly.com; '-' = no emails)${cur_from:+ [$cur_from]}: " mail_from
+mail_from=${mail_from:-$cur_from}
+[ "$mail_from" = "-" ] && mail_from=""
+[ -z "$mail_from" ] || [[ "$mail_from" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]] || die "not an email address: $mail_from"
+
 origins="https://$PUBLIC_HOST"
 [ -n "${EXTRA_HTTPS_PORT:-}" ] && origins="$origins,https://$PUBLIC_HOST:$EXTRA_HTTPS_PORT"
 
@@ -61,6 +68,12 @@ if echo "$resp" | grep -q '"access_token"'; then
   code=$(curl -s -m 20 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $tok" "https://graph.microsoft.com/v1.0/users?\$top=1&\$select=id")
   if [ "$code" = "200" ]; then ok "company directory search: allowed"
   else warn "company directory search not allowed yet (HTTP $code). Optional: add the APPLICATION permission User.Read.All + Grant admin consent. Until then, type emails by hand."; fi
+  # Invitation emails need the application permission Mail.Send (listed in the token's "roles").
+  roles=$(printf '%s' "$tok" | cut -d. -f2 | python3 -c 'import sys,base64,json; s=sys.stdin.read().strip(); s+="="*(-len(s)%4); print(" ".join(json.loads(base64.urlsafe_b64decode(s)).get("roles",[])))' 2>/dev/null || true)
+  if [ -n "$mail_from" ]; then
+    if [[ " $roles " == *" Mail.Send "* ]]; then ok "invitation emails: allowed (from $mail_from)"
+    else warn "invitation emails not allowed yet: add the APPLICATION permission Mail.Send + Grant admin consent. Until then the Users page shows the invitation text to copy."; fi
+  fi
 else
   err=$(echo "$resp" | sed -nE 's/.*"error_description":"([^"]{0,200}).*/\1/p')
   die "Microsoft refused: ${err:-no answer (does the server reach login.microsoftonline.com?)}"
@@ -71,6 +84,7 @@ env_set MS_TENANT_ID "\"$tenant\""
 env_set MS_CLIENT_ID "\"$client\""
 env_set MS_CLIENT_SECRET "\"$secret\""
 env_set MS_REDIRECT_ORIGINS "\"$origins\""
+env_set MS_MAIL_FROM "\"$mail_from\""
 chmod 600 "$ENV_FILE"; chown "$APP_USER:$APP_USER" "$ENV_FILE"
 ok "saved in $ENV_FILE (only the archive user can read it)"
 restart_and_show
@@ -80,6 +94,6 @@ echo "${c_ok}Done.${c_off} Redirect URIs that must be in the app registration (A
 for o in ${origins//,/ }; do echo "  $o/api/auth/microsoft/callback"; done
 echo
 echo "Next: Users page -> add each person with their company email -> give them folders."
-echo "They open the archive and press  الدخول بحساب Microsoft."
+echo "They get an invitation email with the link (or copy the text shown) and press  الدخول بحساب Microsoft."
 echo "The main admin keeps signing in with password + authenticator."
 echo "Secret expires (see Certificates & secrets): make a new one before that date and run this script again."

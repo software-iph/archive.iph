@@ -52,6 +52,87 @@ const decodeJwtPayload = (token: string): any => {
   return JSON.parse(Buffer.from(part, "base64url").toString("utf8"));
 };
 
+// Token for the app itself (directory search, sending invitations). Cached until shortly before it expires.
+let appToken: { value: string; until: number } | null = null;
+const getAppToken = async () => {
+  if (appToken && appToken.until > Date.now() + 60_000) return appToken.value;
+  const c = cfg();
+  const r = await fetch(`${LOGIN_HOST}/${encodeURIComponent(c.tenant)}/oauth2/v2.0/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: c.clientId, client_secret: c.secret, grant_type: "client_credentials", scope: "https://graph.microsoft.com/.default" }),
+  });
+  const j: any = await r.json().catch(() => ({}));
+  if (!r.ok || !j.access_token) throw new Error(`token: ${j.error || r.status} ${j.error_description || ""}`);
+  appToken = { value: j.access_token, until: Date.now() + Number(j.expires_in || 3000) * 1000 };
+  return appToken.value;
+};
+
+// ---------- invitation email ----------
+// Sent from MS_MAIL_FROM (a company mailbox, e.g. archive@iph-ly.com) through Microsoft 365.
+// Needs the application permission Mail.Send (admin consent).
+const mailFrom = () => (process.env.MS_MAIL_FROM || "").trim();
+export const inviteMailEnabled = () => microsoftEnabled() && mailFrom().includes("@");
+
+/** Sign-in addresses, e.g. ["https://archive.iph-ly.com/login", "https://archive.iph-ly.com:5001/login"]. */
+export const signInLinks = () => cfg().origins.map(o => `${o}/login`);
+
+const esc = (v: string) => v.replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]!));
+
+/** Plain text the admin can copy and send by hand (Teams, WhatsApp...) when email is not set up. */
+export const inviteText = (name: string | null) => {
+  const [main, ...others] = signInLinks();
+  return [
+    `مرحبا${name ? " " + name : ""}،`,
+    "تمت إضافتك إلى أرشيف البريد.",
+    `افتح الرابط: ${main}`,
+    ...others.map(o => `(إذا لم يفتح من شبكة الـ Wi-Fi استخدم: ${o})`),
+    "ثم اضغط «الدخول بحساب Microsoft» وادخل ببريد الشركة.",
+  ].join("\n");
+};
+
+const inviteHtml = (name: string | null, invitedBy: string) => {
+  const [main, ...others] = signInLinks();
+  return `<!doctype html><html dir="rtl" lang="ar"><body style="margin:0;background:#f6f1ea;font-family:Tahoma,Arial,sans-serif;color:#2a1d18">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 12px">
+<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #e7dccd">
+<tr><td style="background:#541c2c;color:#ffffff;padding:22px 28px;font-size:22px;font-weight:bold">أرشيف البريد</td></tr>
+<tr><td style="padding:28px;font-size:15px;line-height:1.9;text-align:right">
+<p style="margin:0 0 12px">مرحبا${name ? " " + esc(name) : ""}،</p>
+<p style="margin:0 0 20px">أضافك <b>${esc(invitedBy)}</b> إلى أرشيف البريد. ادخل بحساب الشركة (Microsoft)، ولا تحتاج كلمة مرور جديدة.</p>
+<p style="margin:0 0 24px;text-align:center"><a href="${esc(main)}" style="display:inline-block;background:#541c2c;color:#ffffff;text-decoration:none;padding:13px 30px;border-radius:10px;font-weight:bold">فتح الأرشيف</a></p>
+<p style="margin:0 0 8px">ثم اضغط <b>«الدخول بحساب Microsoft»</b>.</p>
+${others.map(o => `<p style="margin:0 0 8px;color:#6b5a52;font-size:13px">إذا لم يفتح الرابط من شبكة الـ Wi-Fi استخدم: <a href="${esc(o)}" dir="ltr" style="color:#541c2c">${esc(o)}</a></p>`).join("")}
+<p style="margin:18px 0 0;color:#6b5a52;font-size:13px">يعمل الأرشيف داخل شبكة الشركة فقط.</p>
+</td></tr></table></td></tr></table></body></html>`;
+};
+
+/** Sends the invitation. Never throws: returns "sent", "off" (no sender mailbox set) or "failed". */
+export const sendInvite = async (to: string, name: string | null, invitedBy: string): Promise<"sent" | "off" | "failed"> => {
+  if (!inviteMailEnabled()) return "off";
+  try {
+    const r = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(mailFrom())}/sendMail`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${await getAppToken()}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: {
+          subject: "تمت إضافتك إلى أرشيف البريد",
+          body: { contentType: "HTML", content: inviteHtml(name, invitedBy) },
+          toRecipients: [{ emailAddress: { address: to, name: name || undefined } }],
+        },
+        saveToSentItems: true,
+      }),
+    });
+    if (r.status === 202) return "sent";
+    const j: any = await r.json().catch(() => ({}));
+    console.warn("Invitation email not sent:", r.status, j?.error?.code, j?.error?.message);
+    return "failed";
+  } catch (e) {
+    console.error("Invitation email failed:", e);
+    return "failed";
+  }
+};
+
 type SessionUser = { id: number; role: string; name: string | null; email: string; tokenVersion: number; createdById: number | null };
 type LogFn = (actor: number | null, action: string, entityType: string, entityId: number | null, ownerId: number | null, details?: Record<string, any>) => any;
 
@@ -77,7 +158,7 @@ export function registerMicrosoft(
 
   // The login page asks which buttons to show.
   app.get("/api/auth/options", (_req, res) => {
-    res.json({ microsoft: microsoftEnabled() });
+    res.json({ microsoft: microsoftEnabled(), inviteMail: inviteMailEnabled() });
   });
 
   // 1. Start: send the browser to Microsoft.
@@ -219,20 +300,6 @@ export function registerMicrosoft(
   // ---------- company directory search (for adding users) ----------
   // Needs the application permission User.Read.All (admin consent). Without it the archive still works:
   // the email is typed by hand.
-  let appToken: { value: string; until: number } | null = null;
-  const getAppToken = async () => {
-    if (appToken && appToken.until > Date.now() + 60_000) return appToken.value;
-    const c = cfg();
-    const r = await fetch(`${LOGIN_HOST}/${encodeURIComponent(c.tenant)}/oauth2/v2.0/token`, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ client_id: c.clientId, client_secret: c.secret, grant_type: "client_credentials", scope: "https://graph.microsoft.com/.default" }),
-    });
-    const j: any = await r.json().catch(() => ({}));
-    if (!r.ok || !j.access_token) throw new Error(`token: ${j.error || r.status} ${j.error_description || ""}`);
-    appToken = { value: j.access_token, until: Date.now() + Number(j.expires_in || 3000) * 1000 };
-    return appToken.value;
-  };
 
   app.get("/api/archive/microsoft/users", opts.authenticate, async (req: any, res: any) => {
     try {

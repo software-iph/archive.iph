@@ -55,7 +55,8 @@ export type ArchiveUser = {
 };
 
 // Which sign-in methods the server offers.
-export const fetchAuthOptions = async (): Promise<{ microsoft: boolean }> => {
+export type AuthOptions = { microsoft: boolean; inviteMail?: boolean };
+export const fetchAuthOptions = async (): Promise<AuthOptions> => {
   try {
     const res = await fetch(`${AUTH_API}/options`);
     return res.ok ? await res.json() : { microsoft: false };
@@ -63,6 +64,9 @@ export const fetchAuthOptions = async (): Promise<{ microsoft: boolean }> => {
     return { microsoft: false };
   }
 };
+
+// Result of adding a Microsoft user or pressing "invite": was the email sent, and the text to send by hand.
+export type InviteResult = { invite: 'sent' | 'off' | 'failed'; inviteText: string; email?: string };
 
 export const MAIL_TYPE_LABEL: Record<string, string> = { INCOMING: 'وارد', OUTGOING: 'صادر' };
 
@@ -79,6 +83,7 @@ export const ACTION_LABEL: Record<string, string> = {
   PERMISSION_SET: 'منح / تعديل صلاحية',
   PERMISSION_REMOVE: 'إلغاء صلاحية',
   USER_CREATE: 'إنشاء مستخدم',
+  USER_INVITE: 'إرسال دعوة بالبريد',
   USER_UPDATE: 'تعديل مستخدم',
   USER_DISABLE: 'إيقاف مستخدم',
   USER_ENABLE: 'تفعيل مستخدم',

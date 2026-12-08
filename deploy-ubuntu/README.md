@@ -146,6 +146,11 @@ A company account alone does not open the archive: the person must be added on t
 4. API permissions: `User.Read` (delegated) is there by default.
    Optional, for searching company accounts on the Users page: Add a permission → Microsoft Graph →
    **Application** permissions → `User.Read.All`. Then **Grant admin consent**.
+   Optional, for **invitation emails** (sent when a user is added): also the **Application** permission
+   `Mail.Send`, then **Grant admin consent**, and a mailbox to send from (e.g. a shared mailbox `archive@iph-ly.com`).
+   `Mail.Send` alone allows sending from ANY mailbox: in Exchange, limit the app to that one mailbox
+   (Exchange admin → "RBAC for Applications" or an "Application Access Policy").
+   Without it, the Users page shows the invitation text to copy into Teams/WhatsApp instead.
 5. Optional: Enterprise applications → IPH Archive → Properties → "Assignment required" = Yes, then add the
    people or group who may use the archive.
 
@@ -153,8 +158,12 @@ A company account alone does not open the archive: the person must be added on t
 ```bash
 sudo bash /opt/iph/archive/deploy-ubuntu/6-microsoft.sh
 ```
-It asks for the Directory (tenant) ID, the Application (client) ID and the secret (typing is hidden),
-tests them with Microsoft, saves them in `.env` and restarts the archive.
+It asks for the Directory (tenant) ID, the Application (client) ID, the secret (typing is hidden) and the
+mailbox for invitations (`-` = none), tests them with Microsoft, saves them in `.env` and restarts the archive.
+
+**Adding a person:** Users page → New user → search the name → Save. They get an email
+"تمت إضافتك إلى أرشيف البريد" with the link (both addresses: normal and `:5001`), and press
+«الدخول بحساب Microsoft». The «دعوة» button sends it again until their first sign-in.
 Turn it off again: `6-microsoft.sh --off`. **Before the secret expires**: make a new one and run the script again.
 
 ## Forgot the admin password

@@ -8,7 +8,7 @@ import fs from "fs";
 import path from "path";
 import ExcelJS from "exceljs";
 import { cleanQuery, fileQuery, startTextIndexer } from "./textindex";
-import { microsoftEnabled } from "./microsoft";
+import { inviteText, microsoftEnabled, sendInvite } from "./microsoft";
 
 const MIN_PASSWORD_LENGTH = 6;
 const MAX_FILE_MB = 20;
@@ -357,7 +357,27 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
       select: userSelect,
     });
     await log(user.id, "USER_CREATE", "user", created.id, user.id, { name, email, role: created.role, ...(usesMicrosoft ? { microsoft: true } : {}) });
-    res.json(created);
+    if (!usesMicrosoft) return res.json(created);
+    // Microsoft users get an invitation email with the link (or the admin copies the text).
+    res.json({ ...created, ...(await invite(user.id, created)) });
+  }));
+
+  const invite = async (actorId: number, target: { id: number; name: string | null; email: string; createdById: number | null }) => {
+    const actor = await prisma.user.findUnique({ where: { id: actorId }, select: { name: true, email: true } });
+    const status = await sendInvite(target.email, target.name, actor?.name || actor?.email || "مدير النظام");
+    if (status === "sent") await log(actorId, "USER_INVITE", "user", target.id, target.createdById ?? actorId, { email: target.email });
+    return { invite: status, inviteText: inviteText(target.name) };
+  };
+
+  // Send the invitation again (or get the text to send by hand).
+  app.post(`${R}/users/:id/invite`, authenticate, handle(async (req, res) => {
+    const user: SessionUser = req.user;
+    const target = await prisma.user.findUnique({ where: { id: Number(req.params.id) } });
+    if (!target) throw new HttpError(404, "المستخدم غير موجود");
+    ensure(user.role === "ADMIN" || target.createdById === user.id, "يمكنك دعوة المستخدمين الذين أنشأتهم فقط");
+    if (!microsoftEnabled() || target.role === "ADMIN") throw new HttpError(400, "الدعوة لمستخدمي حساب Microsoft فقط");
+    if (!target.isActive) throw new HttpError(400, "هذا الحساب موقوف");
+    res.json(await invite(user.id, target));
   }));
 
   // Main admin: reset the authenticator for someone who lost their phone.
