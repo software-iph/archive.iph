@@ -119,6 +119,12 @@ sudo bash /opt/iph/archive/deploy-ubuntu/4-https.sh    # run 2, after adding it:
 acme-dns (auth.acme-dns.io) answers that check, so renewals (automatic, `certbot.timer`) need no work at ns.ly.
 After step 4 every http address redirects to https://archive.iph-ly.com. Undo: `4-https.sh --undo`.
 
+**Networks that block port 443 (the 10.x Wi-Fi):** the archive also answers on
+**https://archive.iph-ly.com:5001** (same certificate, same app). Typing `http://172.18.75.33` or
+`http://archive.iph-ly.com` from a 10.x address goes there automatically. A laptop that already opened the
+normal address may jump straight to port 443 (the browser remembers https): on 10.x, use the `:5001` link
+(bookmark it). Change the port or the networks in `settings.sh` (`EXTRA_HTTPS_PORT`, `EXTRA_HTTPS_NETS`).
+
 ## Forgot the admin password
 
 ```bash

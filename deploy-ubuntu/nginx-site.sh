@@ -2,6 +2,7 @@
 # Writes the archive's nginx site ($NGINX_SITE). Used by 3-nginx.sh and 4-https.sh.
 # With a certificate (after step 4): https://$PUBLIC_HOST, and every http address redirects there.
 # Without: plain http on port 80.
+# Also https on $EXTRA_HTTPS_PORT (5001) for networks that block 443; http from $EXTRA_HTTPS_NETS goes there.
 SSL_DIR="${SSL_DIR:-/etc/letsencrypt/live/$PUBLIC_HOST}"
 
 archive_locations() {
@@ -42,19 +43,34 @@ EOF
 
 write_archive_site() {
   if [ -f "$SSL_DIR/fullchain.pem" ] && [ -f "$SSL_DIR/privkey.pem" ]; then
+    local extra_listen="" extra_nets=""
+    if [ -n "${EXTRA_HTTPS_PORT:-}" ]; then
+      extra_listen="    listen       $EXTRA_HTTPS_PORT ssl;
+    listen       [::]:$EXTRA_HTTPS_PORT ssl;"
+      for n in ${EXTRA_HTTPS_NETS:-}; do
+        extra_nets="$extra_nets    $n https://$PUBLIC_HOST:$EXTRA_HTTPS_PORT;
+"
+      done
+    fi
 cat > "$NGINX_SITE" <<EOF
 # IPH mail archive - written by deploy-ubuntu (nginx-site.sh). HTTPS mode.
 # http://$SERVER_IP, http://$PUBLIC_HOST, ... -> https://$PUBLIC_HOST
+# (from ${EXTRA_HTTPS_NETS:-no network}: -> https://$PUBLIC_HOST:${EXTRA_HTTPS_PORT:-443}, their firewall blocks 443)
+geo \$iph_archive_https {
+    default https://$PUBLIC_HOST;
+$extra_nets}
+
 server {
     listen       80 default_server;
     listen       [::]:80 default_server;
     server_name  $SERVER_IP $PUBLIC_HOST $OTHER_NAMES _;
-    return 301 https://$PUBLIC_HOST\$request_uri;
+    return 301 \$iph_archive_https\$request_uri;
 }
 
 server {
     listen       443 ssl default_server;
     listen       [::]:443 ssl default_server;
+$extra_listen
     server_name  $PUBLIC_HOST;
 
     ssl_certificate     $SSL_DIR/fullchain.pem;
@@ -68,6 +84,9 @@ server {
 $(archive_locations)
 }
 EOF
+    if [ -n "${EXTRA_HTTPS_PORT:-}" ] && ufw status 2>/dev/null | grep -q "Status: active"; then
+      ufw allow "$EXTRA_HTTPS_PORT/tcp" >/dev/null 2>&1 || true
+    fi
     echo https
   else
 cat > "$NGINX_SITE" <<EOF

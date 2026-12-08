@@ -57,6 +57,11 @@ for u in "http://127.0.0.1/" "http://127.0.0.1:$ASSETS_PORT/"; do
   code=$(curl -s -m 5 -o /dev/null -w '%{http_code}' "$u")
   echo "  $u -> $code  ${t:-(no title)}"
 done
+if [ -n "${EXTRA_HTTPS_PORT:-}" ] && [ -f "/etc/letsencrypt/live/$PUBLIC_HOST/fullchain.pem" ]; then
+  for port in 443 "$EXTRA_HTTPS_PORT"; do
+    echo "  https://$PUBLIC_HOST:$port/ -> $(curl -s -m 5 -o /dev/null -w '%{http_code}' --resolve "$PUBLIC_HOST:$port:127.0.0.1" "https://$PUBLIC_HOST:$port/")"
+  done
+fi
 [ -f "$APP_DIR/server/.env" ] && ok "archive installed in $APP_DIR" || warn "archive not installed yet"
 code=$(curl -s -m 5 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$API_PORT/api/" 2>/dev/null || true)
 [ "$code" != "000" ] && ok "archive API answers on 127.0.0.1:$API_PORT" || warn "archive API not running on 127.0.0.1:$API_PORT"

@@ -37,6 +37,10 @@ SERVICE="iph-archive"
 NGINX_SITE="/etc/nginx/sites-available/iph-archive.conf"
 NGINX_LINK="/etc/nginx/sites-enabled/iph-archive.conf"
 ASSETS_PORT=5170                           # the IT asset app stays on this port
+# Second https port, for networks whose firewall blocks 443 (the 10.x network).
+# Set EXTRA_HTTPS_PORT="" to turn it off. Networks in EXTRA_HTTPS_NETS are sent there from http.
+EXTRA_HTTPS_PORT=5001
+EXTRA_HTTPS_NETS="10.0.0.0/8"
 
 [ -f "$CONF_DIR/settings.local.sh" ] && . "$CONF_DIR/settings.local.sh"
 
