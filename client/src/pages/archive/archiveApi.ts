@@ -51,6 +51,17 @@ export type ArchiveUser = {
   createdById: number | null;
   createdAt: string;
   totpEnabled: boolean;
+  microsoftId: string | null; // set after the first "Sign in with Microsoft"
+};
+
+// Which sign-in methods the server offers.
+export const fetchAuthOptions = async (): Promise<{ microsoft: boolean }> => {
+  try {
+    const res = await fetch(`${AUTH_API}/options`);
+    return res.ok ? await res.json() : { microsoft: false };
+  } catch {
+    return { microsoft: false };
+  }
 };
 
 export const MAIL_TYPE_LABEL: Record<string, string> = { INCOMING: 'وارد', OUTGOING: 'صادر' };

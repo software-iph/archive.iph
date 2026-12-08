@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState, type ReactNode } from 'react';
 import axios from 'axios';
 import { ArrowRight, Eye, EyeOff, FolderTree, History, Lock, Mail, ShieldCheck } from 'lucide-react';
-import { AUTH_API, errorText, labelClass } from './archive/archiveApi';
+import { AUTH_API, errorText, fetchAuthOptions, labelClass } from './archive/archiveApi';
 
 const FEATURES = [
   { icon: FolderTree, title: 'مجلدات لكل مكتب', text: 'مجلد رئيسي لكل مالك، وداخله مجلدات فرعية.' },
@@ -21,11 +21,40 @@ const Login = () => {
   // Admins and folder owners get a second step with an authenticator app.
   const [stage, setStage] = useState<'password' | 'setup' | 'verify'>('password');
   const [mfaToken, setMfaToken] = useState('');
+  // Sign in with Microsoft: everyone except the main admin, when the server has it turned on.
+  const [microsoft, setMicrosoft] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const finish = (data: { token: string; user: unknown }) => {
     localStorage.setItem('token', data.token);
     localStorage.setItem('user', JSON.stringify(data.user));
     window.location.href = '/';
+  };
+
+  useEffect(() => {
+    fetchAuthOptions().then(o => setMicrosoft(o.microsoft));
+    // Back from Microsoft: /login#ms_ticket=... or /login#ms_error=...
+    const hash = new URLSearchParams(window.location.hash.slice(1));
+    const ticket = hash.get('ms_ticket');
+    const msError = hash.get('ms_error');
+    if (!ticket && !msError) return;
+    window.history.replaceState(null, '', window.location.pathname);
+    if (msError) {
+      setError(MS_ERRORS[msError] || MS_ERRORS.microsoft);
+      return;
+    }
+    setLoading(true);
+    axios.post(`${AUTH_API}/microsoft/exchange`, { ticket })
+      .then(res => finish(res.data))
+      .catch(async err => {
+        setError(await errorText(err, 'تعذر الدخول بحساب Microsoft'));
+        setLoading(false);
+      });
+  }, []);
+
+  const signInWithMicrosoft = () => {
+    setLoading(true);
+    window.location.href = `${AUTH_API}/microsoft/start?origin=${encodeURIComponent(window.location.origin)}`;
   };
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -65,11 +94,28 @@ const Login = () => {
   return (
     <LoginShell>
           <h2 className="font-serif text-3xl font-bold text-ink">تسجيل الدخول</h2>
-          <p className="text-text-muted mt-2 mb-9">مرحبا بك، أدخل بياناتك للمتابعة.</p>
+          <p className="text-text-muted mt-2 mb-9">{microsoft ? 'ادخل بحساب الشركة (Microsoft).' : 'مرحبا بك، أدخل بياناتك للمتابعة.'}</p>
 
           {error && <div className="bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 rounded-xl mb-6 text-sm" role="alert">{error}</div>}
 
-          <form onSubmit={handleLogin} className="space-y-5">
+          {microsoft && (
+            <>
+              <button type="button" onClick={signInWithMicrosoft} disabled={loading}
+                className="w-full min-h-12 rounded-xl bg-ink text-white font-semibold text-base inline-flex items-center justify-center gap-3 shadow-[0_8px_20px_-10px_rgba(84,28,44,0.8)] hover:bg-ink-hover transition-colors duration-200 disabled:opacity-60 disabled:cursor-not-allowed">
+                <MicrosoftLogo />
+                {loading ? 'جار التحويل...' : 'الدخول بحساب Microsoft'}
+              </button>
+              <div className="mt-8 text-center">
+                <button type="button" className="text-sm font-medium text-seal-text hover:text-ink underline underline-offset-4 min-h-10"
+                  onClick={() => setShowPassword(v => !v)} aria-expanded={showPassword}>
+                  {showPassword ? 'إخفاء' : 'دخول مدير النظام بكلمة المرور'}
+                </button>
+              </div>
+            </>
+          )}
+
+          {(!microsoft || showPassword) && (
+          <form onSubmit={handleLogin} className={`space-y-5 ${microsoft ? 'mt-4 pt-6 border-t border-dashed border-rule-strong' : ''}`}>
             <div>
               <label htmlFor="email" className={labelClass}>البريد الإلكتروني</label>
               <div className="relative">
@@ -96,6 +142,7 @@ const Login = () => {
               {loading ? 'جار الدخول...' : 'دخول'}
             </button>
           </form>
+          )}
 
           <div className="mt-10 flex items-start gap-3 rounded-xl bg-iph-gold-cream border border-rule px-4 py-3">
             <ShieldCheck className="w-5 h-5 text-seal-text shrink-0 mt-0.5" aria-hidden="true" />
@@ -104,6 +151,26 @@ const Login = () => {
     </LoginShell>
   );
 };
+
+// Messages for /login#ms_error=... (sent by the server after Microsoft sign-in).
+const MS_ERRORS: Record<string, string> = {
+  no_account: 'لا يوجد حساب في الأرشيف لبريدك. اطلب من مالك المجلد أو المسؤول إضافتك.',
+  disabled: 'هذا الحساب موقوف.',
+  admin: 'مدير النظام يدخل بكلمة المرور والتحقق بخطوتين.',
+  denied: 'تم إلغاء الدخول بحساب Microsoft.',
+  expired: 'انتهت المهلة، حاول مرة أخرى.',
+  off: 'الدخول بحساب Microsoft غير مفعل.',
+  microsoft: 'تعذر الدخول بحساب Microsoft. حاول مرة أخرى أو تواصل مع المسؤول.',
+};
+
+const MicrosoftLogo = () => (
+  <svg width="18" height="18" viewBox="0 0 21 21" aria-hidden="true">
+    <rect x="1" y="1" width="9" height="9" fill="#f25022" />
+    <rect x="11" y="1" width="9" height="9" fill="#7fba00" />
+    <rect x="1" y="11" width="9" height="9" fill="#00a4ef" />
+    <rect x="11" y="11" width="9" height="9" fill="#ffb900" />
+  </svg>
+);
 
 // Page frame shared by the password step and the authenticator step.
 const LoginShell = ({ children }: { children: ReactNode }) => (

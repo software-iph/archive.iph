@@ -8,6 +8,7 @@ import fs from "fs";
 import path from "path";
 import ExcelJS from "exceljs";
 import { cleanQuery, fileQuery, startTextIndexer } from "./textindex";
+import { microsoftEnabled } from "./microsoft";
 
 const MIN_PASSWORD_LENGTH = 6;
 const MAX_FILE_MB = 20;
@@ -325,7 +326,7 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
 
   // ---------- users (created by owners) ----------
   const userSelect = {
-    id: true, name: true, email: true, role: true, isActive: true, createdById: true, createdAt: true, totpEnabled: true,
+    id: true, name: true, email: true, role: true, isActive: true, createdById: true, createdAt: true, totpEnabled: true, microsoftId: true,
   } as const;
 
   app.get(`${R}/users`, authenticate, handle(async (req, res) => {
@@ -342,16 +343,20 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     ensure(user.role === "ADMIN" || (await isOwnerOfAnything(user.id)), "فقط مالك مجلد يمكنه إنشاء مستخدمين");
     const name = text(req.body?.name, "الاسم", true, 200)!;
     const email = text(req.body?.email, "البريد الإلكتروني", true, 200)!.toLowerCase();
-    const password = String(req.body?.password || "");
+    const role = user.role === "ADMIN" && req.body?.role === "ADMIN" ? "ADMIN" : "USER";
+    // With Microsoft sign-in on, only main admins get a password; others sign in with their company account
+    // (an unknown random password is stored so the password sign-in can never match).
+    const usesMicrosoft = microsoftEnabled() && role !== "ADMIN";
+    const password = usesMicrosoft ? crypto.randomBytes(32).toString("base64") : String(req.body?.password || "");
     if (password.length < MIN_PASSWORD_LENGTH) throw new HttpError(400, `كلمة المرور ${MIN_PASSWORD_LENGTH} أحرف على الأقل`);
     if (await prisma.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } } })) {
       throw new HttpError(409, "البريد الإلكتروني مستخدم من قبل");
     }
     const created = await prisma.user.create({
-      data: { name, email, password: await bcrypt.hash(password, 10), role: user.role === "ADMIN" && req.body?.role === "ADMIN" ? "ADMIN" : "USER", createdById: user.id },
+      data: { name, email, password: await bcrypt.hash(password, 10), role, createdById: user.id },
       select: userSelect,
     });
-    await log(user.id, "USER_CREATE", "user", created.id, user.id, { name, email, role: created.role });
+    await log(user.id, "USER_CREATE", "user", created.id, user.id, { name, email, role: created.role, ...(usesMicrosoft ? { microsoft: true } : {}) });
     res.json(created);
   }));
 
@@ -383,7 +388,18 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     if (req.body?.name !== undefined) { data.name = text(req.body.name, "الاسم", true, 200); changes.name = data.name; }
     if (req.body?.email !== undefined) {
       data.email = text(req.body.email, "البريد الإلكتروني", true, 200)!.toLowerCase();
-      changes.email = data.email;
+      if (data.email !== target.email.toLowerCase()) {
+        if (await prisma.user.findFirst({ where: { id: { not: id }, email: { equals: data.email, mode: "insensitive" } } })) {
+          throw new HttpError(409, "البريد الإلكتروني مستخدم من قبل");
+        }
+        // New email: the next Microsoft sign-in links the account again.
+        data.microsoftId = null;
+        data.tokenVersion = { increment: 1 };
+        changes.email = data.email;
+      } else delete data.email;
+    }
+    if (req.body?.password && microsoftEnabled() && target.role !== "ADMIN") {
+      throw new HttpError(400, "هذا المستخدم يدخل بحساب Microsoft، لا يحتاج كلمة مرور");
     }
     if (req.body?.password) {
       if (String(req.body.password).length < MIN_PASSWORD_LENGTH) throw new HttpError(400, `كلمة المرور ${MIN_PASSWORD_LENGTH} أحرف على الأقل`);

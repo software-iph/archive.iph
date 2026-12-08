@@ -55,6 +55,7 @@ sudo bash 1-install.sh --restore-db /path/archive_db.dump --restore-uploads /pat
 | Backup status | shown at SSH login; or `sudo cat /var/backups/iph-archive/backup-log.txt` |
 | Restart the archive | `sudo systemctl restart iph-archive` |
 | Logs | `journalctl -u iph-archive -n 100` |
+| Microsoft sign-in (on / off) | `sudo bash /opt/iph/archive/deploy-ubuntu/6-microsoft.sh` (`--off`) |
 | Undo the nginx change | `sudo bash /opt/iph/archive/deploy-ubuntu/3-nginx.sh --undo` |
 
 ## Backup
@@ -124,6 +125,37 @@ After step 4 every http address redirects to https://archive.iph-ly.com. Undo: `
 `http://archive.iph-ly.com` from a 10.x address goes there automatically. A laptop that already opened the
 normal address may jump straight to port 443 (the browser remembers https): on 10.x, use the `:5001` link
 (bookmark it). Change the port or the networks in `settings.sh` (`EXTRA_HTTPS_PORT`, `EXTRA_HTTPS_NETS`).
+
+## Sign in with Microsoft (step 6)
+
+Who signs in how, once this is on:
+
+| Account | Signs in with |
+|---|---|
+| Main admin (role "مدير النظام") | password + authenticator app, as before |
+| Everyone else (folder owners and users) | the **الدخول بحساب Microsoft** button only (no archive password) |
+
+A company account alone does not open the archive: the person must be added on the Users page first
+(same email as their Microsoft account), then given folders.
+
+**1. Register the app (someone with admin rights in Microsoft 365), at entra.microsoft.com:**
+1. App registrations → New registration. Name `IPH Archive`, "Accounts in this organizational directory only".
+   Redirect URI: platform **Web**, `https://archive.iph-ly.com/api/auth/microsoft/callback`.
+2. Authentication → add a second Web redirect URI: `https://archive.iph-ly.com:5001/api/auth/microsoft/callback`.
+3. Certificates & secrets → New client secret (24 months). Copy the **Value** (shown once). Note the expiry date.
+4. API permissions: `User.Read` (delegated) is there by default.
+   Optional, for searching company accounts on the Users page: Add a permission → Microsoft Graph →
+   **Application** permissions → `User.Read.All`. Then **Grant admin consent**.
+5. Optional: Enterprise applications → IPH Archive → Properties → "Assignment required" = Yes, then add the
+   people or group who may use the archive.
+
+**2. On the server:**
+```bash
+sudo bash /opt/iph/archive/deploy-ubuntu/6-microsoft.sh
+```
+It asks for the Directory (tenant) ID, the Application (client) ID and the secret (typing is hidden),
+tests them with Microsoft, saves them in `.env` and restarts the archive.
+Turn it off again: `6-microsoft.sh --off`. **Before the secret expires**: make a new one and run the script again.
 
 ## Forgot the admin password
 

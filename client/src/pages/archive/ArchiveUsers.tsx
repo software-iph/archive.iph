@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Pencil, ShieldCheck, ShieldOff, UserPlus } from 'lucide-react';
+import { ArrowRight, Pencil, Search, ShieldCheck, ShieldOff, UserPlus } from 'lucide-react';
 import Modal from './Modal';
 import {
-  API, auth, errorText, formatDate, inputClass, labelClass, primaryBtn, secondaryBtn,
+  API, auth, errorText, fetchAuthOptions, formatDate, inputClass, labelClass, primaryBtn, secondaryBtn,
   type ArchiveUser,
 } from './archiveApi';
 
@@ -15,6 +15,9 @@ const ArchiveUsers = () => {
   const [editing, setEditing] = useState<ArchiveUser | 'new' | null>(null);
   const me = JSON.parse(localStorage.getItem('user') || '{}');
   const isAdmin = me?.role === 'ADMIN';
+  // Microsoft sign-in on: users (not main admins) sign in with their company account, no password here.
+  const [microsoft, setMicrosoft] = useState(false);
+  useEffect(() => { fetchAuthOptions().then(o => setMicrosoft(o.microsoft)); }, []);
 
   const load = async () => {
     try {
@@ -69,7 +72,7 @@ const ArchiveUsers = () => {
               <th className="p-3 text-right">البريد الإلكتروني</th>
               <th className="p-3 text-right">الدور</th>
               <th className="p-3 text-right">الحالة</th>
-              <th className="p-3 text-right">التحقق بخطوتين</th>
+              <th className="p-3 text-right">{microsoft ? 'طريقة الدخول' : 'التحقق بخطوتين'}</th>
               <th className="p-3 text-right">تاريخ الإنشاء</th>
               <th className="p-3" />
             </tr>
@@ -92,7 +95,13 @@ const ArchiveUsers = () => {
                   </span>
                 </td>
                 <td className="p-3">
-                  {u.totpEnabled ? (
+                  {microsoft && u.role !== 'ADMIN' ? (
+                    u.microsoftId ? (
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700"><ShieldCheck className="w-4 h-4" aria-hidden="true" /> Microsoft</span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-xs text-text-muted" title="يرتبط الحساب عند أول دخول بحساب Microsoft">Microsoft (لم يدخل بعد)</span>
+                    )
+                  ) : u.totpEnabled ? (
                     <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700"><ShieldCheck className="w-4 h-4" aria-hidden="true" /> مفعل</span>
                   ) : (
                     <span className="inline-flex items-center gap-1 text-xs text-text-muted"><ShieldOff className="w-4 h-4" aria-hidden="true" /> غير مفعل</span>
@@ -104,7 +113,7 @@ const ArchiveUsers = () => {
                   <button className="text-xs font-semibold mr-2 px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-50" onClick={() => toggleActive(u)}>
                     {u.isActive ? 'إيقاف' : 'تفعيل'}
                   </button>
-                  {isAdmin && u.totpEnabled && (
+                  {isAdmin && u.totpEnabled && (!microsoft || u.role === 'ADMIN') && (
                     <button className="text-xs font-semibold mr-2 px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-50" onClick={() => resetMfa(u)} title="للمستخدم الذي فقد هاتفه">
                       إعادة ضبط التحقق
                     </button>
@@ -116,21 +125,27 @@ const ArchiveUsers = () => {
         </table>
       </div>
 
-      {editing && <UserForm isAdmin={isAdmin} user={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
+      {editing && <UserForm isAdmin={isAdmin} microsoft={microsoft} user={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
     </div>
   );
 };
 
-const UserForm = ({ user, isAdmin, onClose, onSaved }: { user: ArchiveUser | null; isAdmin: boolean; onClose: () => void; onSaved: () => void }) => {
+type Person = { name: string; email: string; jobTitle: string };
+
+const UserForm = ({ user, isAdmin, microsoft, onClose, onSaved }: { user: ArchiveUser | null; isAdmin: boolean; microsoft: boolean; onClose: () => void; onSaved: () => void }) => {
   const [form, setForm] = useState({ name: user?.name || '', email: user?.email || '', password: '', role: 'USER' });
   const [error, setError] = useState('');
+  // Only main admins have a password once Microsoft sign-in is on.
+  const role = user ? user.role : form.role;
+  const usesMicrosoft = microsoft && role !== 'ADMIN';
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     try {
-      if (user) await axios.put(`${API}/users/${user.id}`, { name: form.name, email: form.email, password: form.password || undefined }, auth());
-      else await axios.post(`${API}/users`, form, auth());
+      const password = usesMicrosoft ? undefined : form.password || undefined;
+      if (user) await axios.put(`${API}/users/${user.id}`, { name: form.name, email: form.email, password }, auth());
+      else await axios.post(`${API}/users`, { ...form, password }, auth());
       onSaved();
     } catch (err) {
       setError(await errorText(err, 'تعذر حفظ المستخدم'));
@@ -140,20 +155,27 @@ const UserForm = ({ user, isAdmin, onClose, onSaved }: { user: ArchiveUser | nul
   return (
     <Modal title={user ? 'تعديل مستخدم' : 'مستخدم جديد'} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
+        {!user && usesMicrosoft && (
+          <DirectorySearch onPick={p => setForm(f => ({ ...f, name: p.name || f.name, email: p.email }))} />
+        )}
         <div>
           <label className={labelClass} htmlFor="uname">الاسم الكامل</label>
           <input id="uname" className={inputClass} required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
         </div>
         <div>
-          <label className={labelClass} htmlFor="uemail">البريد الإلكتروني (لتسجيل الدخول)</label>
+          <label className={labelClass} htmlFor="uemail">{usesMicrosoft ? 'بريد حساب Microsoft في الشركة' : 'البريد الإلكتروني (لتسجيل الدخول)'}</label>
           <input id="uemail" type="email" dir="ltr" className={inputClass} required value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} />
         </div>
+        {usesMicrosoft ? (
+          <p className="text-xs text-slate-500 bg-iph-gold-cream rounded p-2">يدخل هذا المستخدم بزر «الدخول بحساب Microsoft» بنفس البريد. لا يحتاج كلمة مرور.</p>
+        ) : (
         <div>
           <label className={labelClass} htmlFor="upass">{user ? 'كلمة مرور جديدة (اختياري)' : 'كلمة المرور'}</label>
           <input id="upass" type="password" dir="ltr" autoComplete="new-password" minLength={6} className={inputClass} required={!user}
             value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} />
           <p className="text-xs text-slate-400 mt-1">6 أحرف على الأقل</p>
         </div>
+        )}
         {!user && isAdmin && (
           <div>
             <label className={labelClass} htmlFor="urole">الدور</label>
@@ -171,6 +193,58 @@ const UserForm = ({ user, isAdmin, onClose, onSaved }: { user: ArchiveUser | nul
         </div>
       </form>
     </Modal>
+  );
+};
+
+// Search the company directory (Microsoft 365) and fill in name and email.
+// If the server may not search the directory, a note is shown and the email is typed by hand.
+const DirectorySearch = ({ onPick }: { onPick: (p: Person) => void }) => {
+  const [q, setQ] = useState('');
+  const [people, setPeople] = useState<Person[]>([]);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const term = q.trim();
+    if (term.length < 2) { setPeople([]); setNote(''); return; }
+    let active = true;
+    const t = setTimeout(async () => {
+      setBusy(true);
+      try {
+        const res = await axios.get(`${API}/microsoft/users`, { ...auth(), params: { q: term } });
+        if (active) { setPeople(res.data); setNote(res.data.length ? '' : 'لا توجد نتائج'); }
+      } catch (err) {
+        if (active) { setPeople([]); setNote(await errorText(err, 'تعذر البحث في دليل الشركة')); }
+      } finally {
+        if (active) setBusy(false);
+      }
+    }, 350);
+    return () => { active = false; clearTimeout(t); };
+  }, [q]);
+
+  return (
+    <div>
+      <label className={labelClass} htmlFor="udir">بحث في حسابات الشركة</label>
+      <div className="relative">
+        <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted pointer-events-none" aria-hidden="true" />
+        <input id="udir" className={`${inputClass} pr-9`} placeholder="اكتب الاسم أو البريد" value={q} onChange={e => setQ(e.target.value)} autoComplete="off" />
+      </div>
+      {busy && <p className="text-xs text-text-muted mt-1">جار البحث...</p>}
+      {!busy && note && <p className="text-xs text-text-muted mt-1">{note}</p>}
+      {people.length > 0 && (
+        <ul className="mt-2 max-h-56 overflow-y-auto rounded-lg border border-rule divide-y divide-slate-100 bg-white">
+          {people.map(p => (
+            <li key={p.email}>
+              <button type="button" className="w-full text-right px-3 py-2 hover:bg-iph-gold-cream"
+                onClick={() => { onPick(p); setPeople([]); setQ(''); setNote(''); }}>
+                <span className="block text-sm font-medium text-text">{p.name || p.email}</span>
+                <span className="block text-xs text-text-muted" dir="ltr" style={{ textAlign: 'right' }}>{p.email}{p.jobTitle ? ` · ${p.jobTitle}` : ''}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 };
 

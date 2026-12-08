@@ -64,9 +64,11 @@ const Navbar = () => {
             })}
             <div className="border-r border-white/15 h-7 mx-1 sm:mx-2" aria-hidden="true" />
             <span className="text-sm text-iph-gold-light hidden lg:inline max-w-[180px] truncate">{user?.name || user?.email}</span>
-            <button onClick={() => setPwOpen(true)} className="text-iph-gold-light hover:text-white w-11 h-11 inline-flex items-center justify-center rounded-lg hover:bg-white/5 transition-colors" title="تغيير كلمة المرور" aria-label="تغيير كلمة المرور">
-              <KeyRound className="w-5 h-5" />
-            </button>
+            {user?.via !== 'microsoft' && (
+              <button onClick={() => setPwOpen(true)} className="text-iph-gold-light hover:text-white w-11 h-11 inline-flex items-center justify-center rounded-lg hover:bg-white/5 transition-colors" title="تغيير كلمة المرور" aria-label="تغيير كلمة المرور">
+                <KeyRound className="w-5 h-5" />
+              </button>
+            )}
             <button onClick={logout} className="text-iph-gold-light hover:text-white w-11 h-11 inline-flex items-center justify-center rounded-lg hover:bg-white/5 transition-colors" title="تسجيل الخروج" aria-label="تسجيل الخروج">
               <LogOut className="w-5 h-5" />
             </button>

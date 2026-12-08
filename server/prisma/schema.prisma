@@ -28,6 +28,8 @@ model User {
   totpLastStep      Int? // last accepted 30-second step, so a code cannot be used twice
   // Raised on password change, authenticator reset or disabling: older sign-ins stop working.
   tokenVersion      Int                @default(0)
+  // Microsoft (Entra ID) account linked at the first "Sign in with Microsoft" (object id)
+  microsoftId       String?
   // Who created this account (the main admin or a folder owner)
   createdById       Int?
   createdBy         User?              @relation("UserCreatedBy", fields: [createdById], references: [id])
@@ -42,6 +44,8 @@ model User {
   archiveLogs       ArchiveLog[]       @relation("LogActor")
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
+
+  @@index([microsoftId])
 }
 
 

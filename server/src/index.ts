@@ -9,6 +9,7 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { registerArchiveRoutes } from "./archive";
 import { registerMfa } from "./mfa";
+import { microsoftEnabled, registerMicrosoft } from "./microsoft";
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) {
@@ -118,6 +119,10 @@ app.post("/api/auth/login", async (req, res) => {
     }
     accountFails.delete(key);
     if (!user.isActive) return res.status(403).json({ error: "هذا الحساب موقوف" });
+    // With Microsoft sign-in on, only main admins use a password.
+    if (microsoftEnabled() && user.role !== "ADMIN") {
+      return res.status(400).json({ error: "استخدم زر «الدخول بحساب Microsoft»", code: "USE_MICROSOFT" });
+    }
     // Admins and folder owners continue to the authenticator step.
     if (await mfa.requiresMfa(user)) {
       return res.json({ mfa: user.totpEnabled ? "verify" : "setup", mfaToken: mfa.mfaTokenFor(user.id) });
@@ -133,6 +138,9 @@ app.post("/api/auth/login", async (req, res) => {
 // Any user can change their own password.
 app.put("/api/auth/password", authenticate, async (req: any, res: any) => {
   const { currentPassword, newPassword } = req.body || {};
+  if (microsoftEnabled() && req.user.role !== "ADMIN") {
+    return res.status(400).json({ error: "كلمة المرور تدار من حساب Microsoft الخاص بك" });
+  }
   const user = await prisma.user.findUnique({ where: { id: req.user.id } });
   if (!user || !(await bcrypt.compare(String(currentPassword || ""), user.password))) {
     return res.status(400).json({ error: "كلمة المرور الحالية غير صحيحة" });
@@ -150,6 +158,13 @@ app.put("/api/auth/password", authenticate, async (req: any, res: any) => {
 });
 
 const { log: archiveLog } = registerArchiveRoutes(app, prisma, authenticate);
+
+registerMicrosoft(app, prisma, {
+  authenticate,
+  canManageUsers: mfa.requiresMfa, // main admin or folder owner
+  issueSession: user => issueSession(user, true), // Microsoft did the two-step check
+  getLog: () => archiveLog,
+});
 
 app.use((err: any, req: any, res: any, next: any) => {
   console.error(err);
