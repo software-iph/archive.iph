@@ -86,5 +86,5 @@ clear 2>/dev/null || true
 step "first copy to the USB (can take a while the first time)"
 iph-archive-backup | tail -2
 echo
-echo "${c_ok}Done.${c_off} Leave the USB plugged in. Every night at 02:00 the backup is copied to it."
+echo "${c_ok}Done.${c_off} Leave the USB plugged in. Every day at ${BACKUP_TIME:-02:00} the backup is copied to it."
 echo "Check any time:  sudo bash $(dirname "$(readlink -f "$0")")/0-check.sh   (also shown at every SSH login)"

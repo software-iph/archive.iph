@@ -15,7 +15,7 @@ Everything starts by itself when the server boots (after a power cut too) and re
 | Settings and secrets | `/opt/iph/archive/server/.env` (readable only by the `iph-archive` user) |
 | Uploaded files and pictures | `/var/lib/iph-archive/uploads` |
 | Database | PostgreSQL `iph_archive_db`, user `iph_archive` |
-| Nightly backups (02:00) | `/var/backups/iph-archive` + encrypted backup USB |
+| Daily backups (time: `backup-time.sh`) | `/var/backups/iph-archive` + encrypted backup USB |
 | Service | `iph-archive` (logs: `journalctl -u iph-archive -f`) |
 
 ---
@@ -59,7 +59,8 @@ sudo bash 1-install.sh --restore-db /path/archive_db.dump --restore-uploads /pat
 
 ## Backup
 
-Every night at 02:00 (or at the next boot if the server was off):
+Every day at the backup time (or at the next boot if the server was off). The archive keeps running during the backup.
+Change the time: `sudo bash /opt/iph/archive/deploy-ubuntu/backup-time.sh 04:40` (24-hour clock).
 
 | What | On the server (`/var/backups/iph-archive`) | On the backup USB |
 |---|---|---|

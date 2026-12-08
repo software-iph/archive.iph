@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # STEP 2 - makes the archive a service: it starts by itself when the server boots
 # (for example after a power cut) and restarts by itself if it crashes.
-# Also adds a nightly backup (02:00, kept $KEEP_DAYS days; runs at boot if the PC was off at 02:00).
+# Also adds a daily backup (at BACKUP_TIME; runs at boot if the PC was off then). Change the time: backup-time.sh
 #   sudo bash 2-services.sh
 # Undo:  sudo systemctl disable --now iph-archive iph-archive-backup.timer
 #        sudo rm /etc/systemd/system/iph-archive*.service /etc/systemd/system/iph-archive-backup.timer
@@ -57,13 +57,13 @@ cat > /etc/systemd/system/iph-archive-backup.timer <<EOF
 Description=IPH Archive backup every night
 
 [Timer]
-OnCalendar=*-*-* 02:00:00
+OnCalendar=*-*-* ${BACKUP_TIME:-02:00}:00
 Persistent=true
 
 [Install]
 WantedBy=timers.target
 EOF
-ok "backup at 02:00 into $BACKUP_DIR; for the USB copy run 5-usb-setup.sh"
+ok "backup every day at ${BACKUP_TIME:-02:00} into $BACKUP_DIR; for the USB copy run 5-usb-setup.sh"
 
 step "start on boot"
 systemctl daemon-reload

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Nightly backup of the archive (iph-archive-backup.timer, 02:00). By hand:  sudo iph-archive-backup
+# Nightly backup of the archive (iph-archive-backup.timer, at BACKUP_TIME). By hand:  sudo iph-archive-backup
 #
 # On the server ($BACKUP_DIR):
 #   db/       database dump every night            (kept KEEP_DAYS)

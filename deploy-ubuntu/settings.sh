@@ -26,6 +26,7 @@ USB_CONF="$CONF_DIR/usb.conf"              # IDs of the prepared USB disks (one 
 USB_KEY="$CONF_DIR/usb.key"                # key that opens them on this server (root only)
 USB_MOUNT="/mnt/iph-backup-usb"
 KEEP_USB_DAYS=90                           # daily copies kept on the USB
+BACKUP_TIME="02:00"                        # daily backup time (change with backup-time.sh)
 BACKUP_STATUS="$BACKUP_DIR/status.txt"     # last result, shown at SSH login and by 0-check.sh
 
 API_PORT=3002
