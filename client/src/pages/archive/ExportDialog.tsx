@@ -117,7 +117,7 @@ const ExportDialog = ({ folder, initial, onClose }: Props) => {
 
         {error && <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-lg text-sm" role="alert">{error}</div>}
 
-        <div className="flex gap-3 pt-2 border-t border-rule">
+        <div className="flex gap-3 pt-2 border-t border-rule max-sm:[&>button]:flex-1">
           <button type="button" className={primaryBtn} onClick={download} disabled={busy}>
             <FileSpreadsheet className="w-4 h-4" aria-hidden="true" /> {busy ? 'جار التصدير...' : 'تنزيل ملف Excel'}
           </button>

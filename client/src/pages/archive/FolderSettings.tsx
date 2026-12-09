@@ -116,9 +116,9 @@ const FolderSettings = ({ folder, isAdmin, onClose, onChanged }: Props) => {
         </div>
 
         <div>
-          <div className="flex items-center justify-between mb-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
             <h4 className="font-serif font-bold text-ink">صلاحيات المستخدمين</h4>
-            <Link to="/users" className="text-sm text-seal-text hover:text-ink hover:underline underline-offset-4 inline-flex items-center gap-1" onClick={onClose}>
+            <Link to="/users" className="text-sm text-seal-text hover:text-ink hover:underline underline-offset-4 inline-flex items-center gap-1 min-h-10" onClick={onClose}>
               <UserPlus className="w-4 h-4" /> إنشاء مستخدم جديد
             </Link>
           </div>
@@ -126,7 +126,31 @@ const FolderSettings = ({ folder, isAdmin, onClose, onChanged }: Props) => {
           {users.length === 0 ? (
             <p className="text-sm text-slate-400 bg-slate-50 rounded-lg p-4 text-center">لا يوجد مستخدمون بعد. أنشئ مستخدما من صفحة المستخدمين.</p>
           ) : (
-            <div className="overflow-x-auto border border-slate-200 rounded-xl">
+            <>
+            {/* Phones: one card per user */}
+            <ul className="md:hidden divide-y divide-slate-100 border border-slate-200 rounded-xl">
+              {users.map(u => (
+                <li key={u.id} className={`p-3.5 ${!u.isActive ? 'opacity-50' : ''}`}>
+                  <div className="flex items-center gap-3">
+                    <div className="flex-1 min-w-0">
+                      <div className="font-medium truncate">{u.name || u.email}</div>
+                      <div className="text-xs text-slate-400 truncate">{u.email}{!u.isActive && ' — موقوف'}</div>
+                    </div>
+                    <button className={`${primaryBtn} !px-4 shrink-0`} disabled={!dirty(u.id)} onClick={() => savePerm(u.id)}>حفظ</button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 mt-3">
+                    {PERM_COLUMNS.map(([k, l]) => (
+                      <label key={k} className="flex items-center gap-2 min-h-10 px-2.5 rounded-lg border border-rule bg-sheet text-sm has-[:checked]:border-seal has-[:checked]:bg-iph-gold-cream transition-colors">
+                        <input type="checkbox" className="w-4 h-4 accent-iph-burgundy shrink-0" checked={(perms[u.id] || EMPTY)[k]} onChange={() => toggle(u.id, k)}
+                          aria-label={`${l} — ${u.name || u.email}`} />
+                        <span className="truncate">{l}</span>
+                      </label>
+                    ))}
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="hidden md:block overflow-x-auto border border-slate-200 rounded-xl">
               <table className="ledger">
                 <thead>
                   <tr>
@@ -156,6 +180,7 @@ const FolderSettings = ({ folder, isAdmin, onClose, onChanged }: Props) => {
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </div>
 
@@ -166,9 +191,9 @@ const FolderSettings = ({ folder, isAdmin, onClose, onChanged }: Props) => {
         )}
 
         {(!isRoot || isAdmin) && (
-          <div className="pt-4 border-t border-slate-100">
-            <button className={dangerBtn} onClick={remove}><Trash2 className="w-4 h-4" /> حذف المجلد</button>
-            <span className="text-xs text-slate-400 mr-3">يجب أن يكون المجلد فارغا</span>
+          <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center gap-x-3 gap-y-2">
+            <button className={`${dangerBtn} max-sm:w-full`} onClick={remove}><Trash2 className="w-4 h-4" /> حذف المجلد</button>
+            <span className="text-xs text-slate-400">يجب أن يكون المجلد فارغا</span>
           </div>
         )}
       </div>

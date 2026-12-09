@@ -59,22 +59,88 @@ const ArchiveUsers = () => {
     }
   };
 
+  // Shared by the table (tablet and up) and the cards (phones).
+  const roleBadge = (u: ArchiveUser) => (
+    <span className={`px-2 py-0.5 rounded-full text-xs font-bold whitespace-nowrap ${u.role === 'ADMIN' ? 'bg-ink text-iph-gold-light' : 'bg-slate-100 text-slate-600'}`}>
+      {u.role === 'ADMIN' ? 'مدير النظام' : 'مستخدم'}
+    </span>
+  );
+  const statusBadge = (u: ArchiveUser) => (
+    <span className={`px-2 py-0.5 rounded-full text-xs font-bold whitespace-nowrap ${u.isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-500'}`}>
+      {u.isActive ? 'فعال' : 'موقوف'}
+    </span>
+  );
+  const methodBadge = (u: ArchiveUser) => (
+    microsoft && u.role !== 'ADMIN' ? (
+      u.microsoftId ? (
+        <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700"><ShieldCheck className="w-4 h-4" aria-hidden="true" /> Microsoft</span>
+      ) : (
+        <span className="inline-flex items-center gap-1 text-xs text-text-muted" title="يرتبط الحساب عند أول دخول بحساب Microsoft">Microsoft (لم يدخل بعد)</span>
+      )
+    ) : u.totpEnabled ? (
+      <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700"><ShieldCheck className="w-4 h-4" aria-hidden="true" /> مفعل</span>
+    ) : (
+      <span className="inline-flex items-center gap-1 text-xs text-text-muted"><ShieldOff className="w-4 h-4" aria-hidden="true" /> غير مفعل</span>
+    )
+  );
+  const rowBtn = 'text-xs font-semibold px-2.5 min-h-10 md:min-h-8 rounded-lg border border-rule-strong bg-sheet hover:bg-iph-gold-cream inline-flex items-center justify-center gap-1 transition-colors';
+  const actions = (u: ArchiveUser) => (
+    <>
+      <button className="w-10 h-10 md:w-8 md:h-8 inline-flex items-center justify-center rounded-lg hover:bg-iph-gold-cream text-slate-600 transition-colors" title="تعديل" aria-label="تعديل" onClick={() => setEditing(u)}><Pencil className="w-4 h-4" /></button>
+      <button className={rowBtn} onClick={() => toggleActive(u)}>
+        {u.isActive ? 'إيقاف' : 'تفعيل'}
+      </button>
+      {microsoft && u.role !== 'ADMIN' && u.isActive && !u.microsoftId && (
+        <button className={rowBtn} onClick={() => sendInvite(u)} title="إرسال رابط الدخول إلى بريده">
+          <Mail className="w-3.5 h-3.5" aria-hidden="true" /> دعوة
+        </button>
+      )}
+      {isAdmin && u.totpEnabled && (!microsoft || u.role === 'ADMIN') && (
+        <button className={rowBtn} onClick={() => resetMfa(u)} title="للمستخدم الذي فقد هاتفه">
+          إعادة ضبط التحقق
+        </button>
+      )}
+    </>
+  );
+
   return (
-    <div dir="rtl" className="max-w-5xl mx-auto px-4 py-6">
+    <div dir="rtl" className="max-w-5xl mx-auto px-3 sm:px-4 py-5 sm:py-6">
       <Link to="/" className="inline-flex items-center gap-1 text-sm font-medium text-seal-text hover:text-ink hover:underline underline-offset-4 mb-5 min-h-8"><ArrowRight className="w-4 h-4" aria-hidden="true" /> العودة إلى الأرشيف</Link>
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="register-title text-3xl">مستخدمو الأرشيف</h1>
-          <p className="text-sm text-slate-500">{isAdmin
+      <div className="flex flex-wrap items-end justify-between gap-3 sm:gap-4 mb-5 sm:mb-6">
+        <div className="flex-1 min-w-[14rem]">
+          <h1 className="register-title text-2xl sm:text-3xl">مستخدمو الأرشيف</h1>
+          <p className="text-sm text-text-muted mt-2">{isAdmin
             ? 'كل مستخدمي الأرشيف. أنشئ حسابا لكل مالك مجلد، ثم أنشئ له مجلدا رئيسيا من صفحة الأرشيف.'
             : 'المستخدمون الذين أنشأتهم. يرون فقط المجلدات التي تمنحهم صلاحية عليها من إعدادات المجلد.'}</p>
         </div>
-        <button className={primaryBtn} onClick={() => setEditing('new')}><UserPlus className="w-4 h-4" /> مستخدم جديد</button>
+        <button className={`${primaryBtn} max-sm:w-full`} onClick={() => setEditing('new')}><UserPlus className="w-4 h-4" /> مستخدم جديد</button>
       </div>
 
       {error && <div className="mb-4 p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg text-sm">{error}</div>}
 
-      <div className="sheet overflow-x-auto">
+      {/* Phones: one card per person */}
+      <ul className="md:hidden sheet divide-y divide-rule overflow-hidden" aria-label="المستخدمون">
+        {users.length === 0 ? (
+          <li className="p-10 text-center text-text-muted">لا يوجد مستخدمون بعد</li>
+        ) : users.map(u => (
+          <li key={u.id} className={`p-4 ${u.isActive ? '' : 'bg-slate-50 text-slate-400'}`}>
+            <div className="flex items-start gap-3">
+              <div className="flex-1 min-w-0">
+                <p className="font-bold text-text truncate">{u.name || '—'}</p>
+                <p className="text-sm text-text-muted truncate" dir="ltr" style={{ textAlign: 'right' }}>{u.email}</p>
+              </div>
+              <div className="flex flex-col items-end gap-1.5 shrink-0">{roleBadge(u)}{statusBadge(u)}</div>
+            </div>
+            <div className="flex items-center justify-between gap-3 mt-2 text-xs text-text-muted">
+              {methodBadge(u)}
+              <span className="tabular-nums">{formatDate(u.createdAt)}</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 mt-3">{actions(u)}</div>
+          </li>
+        ))}
+      </ul>
+
+      <div className="hidden md:block sheet overflow-x-auto">
         <table className="ledger">
           <thead>
             <tr>
@@ -92,47 +158,14 @@ const ArchiveUsers = () => {
               <tr><td colSpan={7} className="p-10 text-center text-slate-400">لا يوجد مستخدمون بعد</td></tr>
             ) : users.map(u => (
               <tr key={u.id} className={u.isActive ? '' : 'bg-slate-50 text-slate-400'}>
-                <td className="p-3 font-medium">{u.name || '—'}</td>
+                <td className="p-3 font-medium whitespace-nowrap">{u.name || "—"}</td>
                 <td className="p-3" dir="ltr" style={{ textAlign: 'right' }}>{u.email}</td>
+                <td className="p-3">{roleBadge(u)}</td>
+                <td className="p-3">{statusBadge(u)}</td>
+                <td className="p-3">{methodBadge(u)}</td>
+                <td className="p-3 tabular-nums whitespace-nowrap">{formatDate(u.createdAt)}</td>
                 <td className="p-3">
-                  <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${u.role === 'ADMIN' ? 'bg-ink text-iph-gold-light' : 'bg-slate-100 text-slate-600'}`}>
-                    {u.role === 'ADMIN' ? 'مدير النظام' : 'مستخدم'}
-                  </span>
-                </td>
-                <td className="p-3">
-                  <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${u.isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-500'}`}>
-                    {u.isActive ? 'فعال' : 'موقوف'}
-                  </span>
-                </td>
-                <td className="p-3">
-                  {microsoft && u.role !== 'ADMIN' ? (
-                    u.microsoftId ? (
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700"><ShieldCheck className="w-4 h-4" aria-hidden="true" /> Microsoft</span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 text-xs text-text-muted" title="يرتبط الحساب عند أول دخول بحساب Microsoft">Microsoft (لم يدخل بعد)</span>
-                    )
-                  ) : u.totpEnabled ? (
-                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700"><ShieldCheck className="w-4 h-4" aria-hidden="true" /> مفعل</span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 text-xs text-text-muted"><ShieldOff className="w-4 h-4" aria-hidden="true" /> غير مفعل</span>
-                  )}
-                </td>
-                <td className="p-3">{formatDate(u.createdAt)}</td>
-                <td className="p-3 text-left whitespace-nowrap">
-                  <button className="p-1.5 rounded hover:bg-slate-100 text-slate-600" title="تعديل" onClick={() => setEditing(u)}><Pencil className="w-4 h-4" /></button>
-                  <button className="text-xs font-semibold mr-2 px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-50" onClick={() => toggleActive(u)}>
-                    {u.isActive ? 'إيقاف' : 'تفعيل'}
-                  </button>
-                  {microsoft && u.role !== 'ADMIN' && u.isActive && !u.microsoftId && (
-                    <button className="text-xs font-semibold mr-2 px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-50 inline-flex items-center gap-1" onClick={() => sendInvite(u)} title="إرسال رابط الدخول إلى بريده">
-                      <Mail className="w-3.5 h-3.5" aria-hidden="true" /> دعوة
-                    </button>
-                  )}
-                  {isAdmin && u.totpEnabled && (!microsoft || u.role === 'ADMIN') && (
-                    <button className="text-xs font-semibold mr-2 px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-50" onClick={() => resetMfa(u)} title="للمستخدم الذي فقد هاتفه">
-                      إعادة ضبط التحقق
-                    </button>
-                  )}
+                  <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">{actions(u)}</div>
                 </td>
               </tr>
             ))}
@@ -207,7 +240,7 @@ const UserForm = ({ user, isAdmin, microsoft, onClose, onSaved }: { user: Archiv
         )}
         {!user && <p className="text-xs text-slate-500 bg-iph-gold-cream rounded p-2">بعد الإنشاء، افتح «إعدادات المجلد» لمنح المستخدم صلاحية على المجلدات.</p>}
         {error && <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg text-sm">{error}</div>}
-        <div className="flex gap-3">
+        <div className="flex gap-3 max-sm:[&>button]:flex-1">
           <button type="submit" className={primaryBtn}>حفظ</button>
           <button type="button" className={secondaryBtn} onClick={onClose}>إلغاء</button>
         </div>
@@ -241,7 +274,7 @@ const InviteDialog = ({ result, onClose }: { result: InviteResult; onClose: () =
           <label className={labelClass} htmlFor="invtext">نص الدعوة</label>
           <textarea id="invtext" readOnly rows={6} className={`${inputClass} text-sm leading-relaxed`} value={result.inviteText} onFocus={e => e.currentTarget.select()} />
         </div>
-        <div className="flex gap-3">
+        <div className="flex gap-3 max-sm:[&>button]:flex-1">
           <button type="button" className={primaryBtn} onClick={copy}><Copy className="w-4 h-4" aria-hidden="true" /> {copied ? 'تم النسخ' : 'نسخ النص'}</button>
           <button type="button" className={secondaryBtn} onClick={onClose}>إغلاق</button>
         </div>

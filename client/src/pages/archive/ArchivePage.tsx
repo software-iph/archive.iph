@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
-import { Archive, FilePlus2, FileSearch, FileSpreadsheet, FolderPlus, Paperclip, Search, Settings } from 'lucide-react';
+import { Archive, ChevronDown, FilePlus2, FileSearch, FileSpreadsheet, FolderOpen, FolderPlus, Paperclip, Search, Settings } from 'lucide-react';
 import FolderTree from './FolderTree';
 import RecordForm from './RecordForm';
 import RecordView from './RecordView';
@@ -31,6 +31,8 @@ const ArchivePage = () => {
   const [viewing, setViewing] = useState<ArchiveRecord | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [newRootOpen, setNewRootOpen] = useState(false);
+  // Phones: the folder list folds away under a "current folder" button.
+  const [treeOpen, setTreeOpen] = useState(false);
 
   const selected = useMemo(() => folders.find(f => f.id === selectedId) || null, [folders, selectedId]);
 
@@ -81,34 +83,51 @@ const ArchivePage = () => {
   const setFilter = (k: keyof typeof filters) => (e: { target: { value: string } }) => setFilters({ ...filters, [k]: e.target.value });
 
   return (
-    <div dir="rtl" className="max-w-[1400px] mx-auto px-4 sm:px-6 py-8">
-      <div className="flex flex-wrap items-end gap-4 mb-7">
-        <div className="flex-1 min-w-0">
-          <p className="text-xs font-semibold text-seal-text mb-1">سجل البريد الرسمي</p>
-          <h1 className="register-title text-3xl">أرشيف البريد</h1>
+    <div dir="rtl" className="max-w-[1400px] mx-auto px-3 sm:px-6 py-5 sm:py-8">
+      <div className="flex flex-wrap items-end gap-3 sm:gap-4 mb-5 sm:mb-7">
+        <div className="flex-1 min-w-[12rem]">
+          <h1 className="register-title text-2xl sm:text-3xl">أرشيف البريد</h1>
           <p className="text-sm text-text-muted mt-2">البريد الوارد والصادر مع ملفاته، مرتب في مجلدات.</p>
         </div>
-        {me.isAdmin && <button className={primaryBtn} onClick={() => setNewRootOpen(true)}><FolderPlus className="w-4 h-4" /> مجلد رئيسي جديد</button>}
+        {me.isAdmin && <button className={`${primaryBtn} max-sm:w-full`} onClick={() => setNewRootOpen(true)}><FolderPlus className="w-4 h-4" /> مجلد رئيسي جديد</button>}
       </div>
 
       {error && <div className="mb-4 p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-lg text-sm" role="alert">{error}</div>}
 
-      <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-6">
-        {/* Folder tree (right side in RTL) */}
-        <aside className="sheet p-3 h-fit lg:sticky lg:top-24" aria-label="فهرس المجلدات">
-          <div className="flex items-center justify-between px-2 pb-2.5 mb-2 border-b border-dashed border-rule-strong">
-            <h2 className="font-serif text-base font-bold text-ink">فهرس المجلدات</h2>
-            <span className="text-xs text-text-muted tabular-nums">{folders.length}</span>
+      <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-4 sm:gap-6">
+        {/* Folder tree (right side in RTL). On phones it folds away under the current folder's name. */}
+        <aside className="sheet p-2 sm:p-3 h-fit lg:sticky lg:top-24" aria-label="فهرس المجلدات">
+          <button
+            type="button"
+            className="lg:hidden w-full flex items-center gap-3 min-h-12 px-2 rounded-lg text-start"
+            onClick={() => setTreeOpen(v => !v)}
+            aria-expanded={treeOpen}
+            aria-controls="folder-tree"
+          >
+            <span className="w-9 h-9 shrink-0 rounded-lg bg-iph-gold-cream border border-rule flex items-center justify-center text-seal-text">
+              <FolderOpen className="w-[18px] h-[18px]" aria-hidden="true" />
+            </span>
+            <span className="flex-1 min-w-0">
+              <span className="block text-[11px] text-text-muted">المجلد ({folders.length})</span>
+              <span className="block font-bold text-ink truncate">{selected ? selected.name : 'اختر مجلدا'}</span>
+            </span>
+            <ChevronDown className={`w-5 h-5 text-text-muted transition-transform duration-200 ${treeOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+          </button>
+          <div id="folder-tree" className={`${treeOpen ? 'block' : 'hidden'} lg:block max-lg:mt-2 max-lg:pt-2 max-lg:border-t max-lg:border-dashed max-lg:border-rule-strong`}>
+            <div className="hidden lg:flex items-center justify-between px-2 pb-2.5 mb-2 border-b border-dashed border-rule-strong">
+              <h2 className="font-serif text-base font-bold text-ink">فهرس المجلدات</h2>
+              <span className="text-xs text-text-muted tabular-nums">{folders.length}</span>
+            </div>
+            {loading ? <p className="text-sm text-text-muted text-center py-6">جار التحميل...</p> : (
+              <FolderTree folders={folders} selectedId={selectedId} onSelect={id => { setSelectedId(id); setTreeOpen(false); }} />
+            )}
           </div>
-          {loading ? <p className="text-sm text-text-muted text-center py-6">جار التحميل...</p> : (
-            <FolderTree folders={folders} selectedId={selectedId} onSelect={setSelectedId} />
-          )}
         </aside>
 
         {/* Records */}
         <section className="min-w-0">
           {!selected ? (
-            <div className="sheet p-14 text-center text-text-muted">
+            <div className="sheet px-6 py-12 sm:p-14 text-center text-text-muted">
               <div className="w-16 h-16 mx-auto mb-4 rounded-full border-2 border-dashed border-rule-strong flex items-center justify-center text-seal">
                 <Archive className="w-7 h-7" aria-hidden="true" />
               </div>
@@ -117,21 +136,23 @@ const ArchivePage = () => {
           ) : (
             <>
               <div className="sheet overflow-hidden">
-              <div className="p-5 space-y-4 border-b border-rule">
+              <div className="p-4 sm:p-5 space-y-4 border-b border-rule">
                 <div className="flex flex-wrap items-center gap-3">
-                  <div className="flex-1 min-w-0">
+                  <div className="w-full sm:w-auto sm:flex-1 min-w-0">
                     <h2 className="font-serif text-xl font-bold text-ink truncate">{selected.name}</h2>
                     <p className="text-xs text-text-muted mt-0.5">المالك: <span className="text-text">{personName(selected.owner)}</span></p>
                   </div>
-                  {selected.perms.add && (
-                    <button className={primaryBtn} onClick={() => setFormFor({})}><FilePlus2 className="w-4 h-4" /> سجل جديد</button>
-                  )}
-                  <button className={secondaryBtn} onClick={() => setExportOpen(true)}>
-                    <FileSpreadsheet className="w-4 h-4" aria-hidden="true" /> تصدير Excel
-                  </button>
-                  {selected.perms.manage && (
-                    <button className={secondaryBtn} onClick={() => setSettingsOpen(true)}><Settings className="w-4 h-4" /> إعدادات المجلد</button>
-                  )}
+                  <div className="w-full sm:w-auto grid grid-cols-2 sm:flex sm:flex-wrap gap-2 sm:gap-3">
+                    {selected.perms.add && (
+                      <button className={`${primaryBtn} col-span-2`} onClick={() => setFormFor({})}><FilePlus2 className="w-4 h-4" /> سجل جديد</button>
+                    )}
+                    <button className={`${secondaryBtn} ${selected.perms.manage ? '' : 'col-span-2'}`} onClick={() => setExportOpen(true)}>
+                      <FileSpreadsheet className="w-4 h-4" aria-hidden="true" /> تصدير Excel
+                    </button>
+                    {selected.perms.manage && (
+                      <button className={secondaryBtn} onClick={() => setSettingsOpen(true)}><Settings className="w-4 h-4" /> إعدادات المجلد</button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-2 md:grid-cols-[1fr_140px_170px_170px] gap-3">
@@ -153,7 +174,40 @@ const ArchivePage = () => {
                 </label>
               </div>
 
-              <div className="overflow-x-auto">
+              {/* Phones: one card per record */}
+              <ul className="md:hidden divide-y divide-rule" aria-label="السجلات">
+                {records.length === 0 ? (
+                  <li className="px-4 py-12 text-center text-text-muted">لا توجد سجلات في هذا المجلد</li>
+                ) : records.map(r => (
+                  <li key={r.id}>
+                    <button
+                      type="button"
+                      onClick={() => setViewing(r)}
+                      className="w-full text-start px-4 py-3.5 active:bg-iph-gold-cream transition-colors"
+                      aria-label={`فتح السجل ${r.referenceNumber}`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <span className={stampClass(r.mailType)}>{MAIL_TYPE_LABEL[r.mailType]}</span>
+                        <span className="font-semibold text-ink tabular-nums truncate" dir="auto">{r.referenceNumber}</span>
+                        <span className="ms-auto text-xs text-text-muted tabular-nums whitespace-nowrap">{formatDate(r.letterDate)}</span>
+                      </span>
+                      <span className="block mt-2 text-[15px] text-text leading-snug line-clamp-2">{r.subject}</span>
+                      <span className="flex items-center gap-x-3 gap-y-1 flex-wrap mt-1.5 text-xs text-text-muted">
+                        {r.party && <span className="truncate max-w-full">{r.party}</span>}
+                        <span className="inline-flex items-center gap-1 tabular-nums"><Paperclip className="w-3.5 h-3.5" aria-hidden="true" />{r.files.length}</span>
+                        {includeSub && <span className="truncate">{r.folder.name}</span>}
+                      </span>
+                      {r.foundInFile && (
+                        <span className="inline-flex items-center gap-1 mt-2 text-[11px] font-semibold text-seal-text bg-iph-gold-cream border border-rule rounded px-1.5">
+                          <FileSearch className="w-3 h-3" aria-hidden="true" /> وجدت الكلمة داخل الملف
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="hidden md:block overflow-x-auto">
                 <table className="ledger min-w-[960px]">
                   <thead>
                     <tr>
@@ -201,12 +255,12 @@ const ArchivePage = () => {
                   </tbody>
                 </table>
               </div>
-                <div className="flex items-center justify-between px-5 py-3 border-t border-rule bg-paper/60 text-sm text-text-muted">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 py-3 border-t border-rule bg-paper/60 text-sm text-text-muted">
                   <span className="tabular-nums">{total} سجل</span>
                   {pages > 1 && (
                     <div className="flex items-center gap-2">
                       <button className={secondaryBtn} disabled={page <= 1} onClick={() => setPage(page - 1)}>السابق</button>
-                      <span>{page} / {pages}</span>
+                      <span className="tabular-nums">{page} / {pages}</span>
                       <button className={secondaryBtn} disabled={page >= pages} onClick={() => setPage(page + 1)}>التالي</button>
                     </div>
                   )}
@@ -290,7 +344,7 @@ const NewRootFolder = ({ onClose, onCreated }: { onClose: () => void; onCreated:
           <p className="text-xs text-text-muted mt-1.5">المالك يدير هذا المجلد: ينشئ المجلدات الفرعية والمستخدمين ويمنح الصلاحيات.</p>
         </div>
         {error && <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg text-sm">{error}</div>}
-        <div className="flex gap-3">
+        <div className="flex gap-3 max-sm:[&>button]:flex-1">
           <button type="submit" className={primaryBtn}>إنشاء</button>
           <button type="button" className={secondaryBtn} onClick={onClose}>إلغاء</button>
         </div>

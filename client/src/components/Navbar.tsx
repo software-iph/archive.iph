@@ -28,56 +28,95 @@ const Navbar = () => {
       : []),
   ];
 
-  return (
-    <nav className="fixed top-0 w-full bg-ink text-white z-50 shadow-[0_6px_20px_-12px_rgba(48,10,21,0.6)]" aria-label="القائمة الرئيسية">
-      <div className="max-w-[1400px] mx-auto px-4 sm:px-6">
-        <div className="flex justify-between items-center h-16 gap-3">
-          {/* Letterhead */}
-          <Link to="/" className="flex items-center gap-3 min-w-0 rounded-lg">
-            <span className="bg-sheet rounded-lg p-1 flex items-center justify-center h-11 w-11 ring-1 ring-iph-gold-base/60 shrink-0">
-              <img src="/logo.png" alt="IPH" className="h-full w-full object-contain" />
-            </span>
-            <span className="hidden md:flex flex-col leading-tight border-r border-iph-gold-base/40 pr-3">
-              <span className="font-serif text-[17px] font-bold text-white">أرشيف البريد</span>
-              <span className="text-[11px] text-iph-gold-light/90">السجل الرسمي للبريد الوارد والصادر</span>
-            </span>
-          </Link>
+  const isActive = (path: string) => (path === '/' ? location.pathname === '/' : location.pathname.startsWith(path));
+  const iconBtnClass = 'text-iph-gold-light hover:text-white w-11 h-11 inline-flex items-center justify-center rounded-lg hover:bg-white/5 transition-colors';
 
-          <div className="flex items-center gap-1 sm:gap-2">
-            {links.map(link => {
-              const Icon = link.icon;
-              const active = link.path === '/' ? location.pathname === '/' : location.pathname.startsWith(link.path);
-              return (
-                <Link
-                  key={link.path}
-                  to={link.path}
-                  aria-current={active ? 'page' : undefined}
-                  className={`relative flex items-center gap-2 px-3 h-11 rounded-lg text-sm font-medium transition-colors duration-200 ${
-                    active ? 'text-white bg-white/10' : 'text-iph-gold-light hover:text-white hover:bg-white/5'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" aria-hidden="true" />
-                  <span className="hidden sm:inline">{link.label}</span>
-                  {active && <span className="absolute inset-x-3 -bottom-[10px] h-[3px] rounded-full bg-iph-gold-base" aria-hidden="true" />}
-                </Link>
-              );
-            })}
-            <div className="border-r border-white/15 h-7 mx-1 sm:mx-2" aria-hidden="true" />
-            <span className="text-sm text-iph-gold-light hidden lg:inline max-w-[180px] truncate">{user?.name || user?.email}</span>
-            {user?.via !== 'microsoft' && (
-              <button onClick={() => setPwOpen(true)} className="text-iph-gold-light hover:text-white w-11 h-11 inline-flex items-center justify-center rounded-lg hover:bg-white/5 transition-colors" title="تغيير كلمة المرور" aria-label="تغيير كلمة المرور">
-                <KeyRound className="w-5 h-5" />
+  return (
+    <>
+      <nav className="fixed top-0 w-full bg-ink text-white z-50 shadow-[0_6px_20px_-12px_rgba(48,10,21,0.6)] pt-[env(safe-area-inset-top)]" aria-label="القائمة الرئيسية">
+        <div className="max-w-[1400px] mx-auto px-3 sm:px-6">
+          <div className="flex justify-between items-center h-14 md:h-16 gap-3">
+            {/* Letterhead */}
+            <Link to="/" className="flex items-center gap-2.5 md:gap-3 min-w-0 rounded-lg">
+              <span className="bg-sheet rounded-lg p-1 flex items-center justify-center h-10 w-10 md:h-11 md:w-11 ring-1 ring-iph-gold-base/60 shrink-0">
+                <img src="/logo.png" alt="IPH" className="h-full w-full object-contain" />
+              </span>
+              <span className="flex flex-col leading-tight min-w-0 md:border-r md:border-iph-gold-base/40 md:pr-3">
+                <span className="font-serif text-base md:text-[17px] font-bold text-white truncate">أرشيف البريد</span>
+                <span className="hidden md:block text-[11px] text-iph-gold-light/90">السجل الرسمي للبريد الوارد والصادر</span>
+              </span>
+            </Link>
+
+            <div className="flex items-center gap-1 md:gap-2">
+              {/* Tabs: here from tablet size up, at the bottom of the screen on phones */}
+              <div className="hidden md:flex items-center gap-1">
+                {links.map(link => {
+                  const Icon = link.icon;
+                  const active = isActive(link.path);
+                  return (
+                    <Link
+                      key={link.path}
+                      to={link.path}
+                      aria-current={active ? 'page' : undefined}
+                      title={link.label}
+                      className={`relative flex items-center gap-2 px-3 h-11 rounded-lg text-sm font-medium transition-colors duration-200 ${
+                        active ? 'text-white bg-white/10' : 'text-iph-gold-light hover:text-white hover:bg-white/5'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4" aria-hidden="true" />
+                      <span className="hidden lg:inline">{link.label}</span>
+                      <span className="lg:hidden sr-only">{link.label}</span>
+                      {active && <span className="absolute inset-x-3 -bottom-[10px] h-[3px] rounded-full bg-iph-gold-base" aria-hidden="true" />}
+                    </Link>
+                  );
+                })}
+                <div className="border-r border-white/15 h-7 mx-2" aria-hidden="true" />
+              </div>
+              <span className="text-sm text-iph-gold-light hidden xl:inline max-w-[180px] truncate">{user?.name || user?.email}</span>
+              {user?.via !== 'microsoft' && (
+                <button onClick={() => setPwOpen(true)} className={iconBtnClass} title="تغيير كلمة المرور" aria-label="تغيير كلمة المرور">
+                  <KeyRound className="w-5 h-5" />
+                </button>
+              )}
+              <button onClick={logout} className={iconBtnClass} title="تسجيل الخروج" aria-label="تسجيل الخروج">
+                <LogOut className="w-5 h-5" />
               </button>
-            )}
-            <button onClick={logout} className="text-iph-gold-light hover:text-white w-11 h-11 inline-flex items-center justify-center rounded-lg hover:bg-white/5 transition-colors" title="تسجيل الخروج" aria-label="تسجيل الخروج">
-              <LogOut className="w-5 h-5" />
-            </button>
+            </div>
           </div>
         </div>
-      </div>
-      <div className="gold-rule" aria-hidden="true" />
-      {pwOpen && <ChangePassword onClose={() => setPwOpen(false)} />}
-    </nav>
+        <div className="gold-rule" aria-hidden="true" />
+        {pwOpen && <ChangePassword onClose={() => setPwOpen(false)} />}
+      </nav>
+
+      {/* Phones: tabs at the bottom, within thumb reach */}
+      <nav
+        className="md:hidden fixed bottom-0 inset-x-0 z-50 bg-sheet border-t border-rule-strong shadow-[0_-8px_24px_-18px_rgba(48,10,21,0.55)] pb-[env(safe-area-inset-bottom)]"
+        aria-label="التنقل"
+      >
+        <div className="grid" style={{ gridTemplateColumns: `repeat(${links.length}, minmax(0, 1fr))` }}>
+          {links.map(link => {
+            const Icon = link.icon;
+            const active = isActive(link.path);
+            return (
+              <Link
+                key={link.path}
+                to={link.path}
+                aria-current={active ? 'page' : undefined}
+                className={`relative flex flex-col items-center justify-center gap-1 h-16 text-[11.5px] font-semibold transition-colors ${
+                  active ? 'text-ink' : 'text-text-muted active:bg-iph-gold-cream'
+                }`}
+              >
+                {active && <span className="absolute top-0 inset-x-6 h-[3px] rounded-b-full bg-ink" aria-hidden="true" />}
+                <span className={`flex items-center justify-center w-12 h-7 rounded-full transition-colors ${active ? 'bg-iph-gold-cream' : ''}`}>
+                  <Icon className="w-5 h-5" aria-hidden="true" />
+                </span>
+                <span className="truncate max-w-full px-1">{link.label}</span>
+              </Link>
+            );
+          })}
+        </div>
+      </nav>
+    </>
   );
 };
 
@@ -115,7 +154,7 @@ const ChangePassword = ({ onClose }: { onClose: () => void }) => {
           <input id="conf" type="password" dir="ltr" minLength={6} autoComplete="new-password" className={inputClass} required value={form.confirm} onChange={e => setForm({ ...form, confirm: e.target.value })} />
         </div>
         {msg && <div className={`p-3 rounded-lg text-sm border ${msg.ok ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-rose-50 border-rose-200 text-rose-700'}`}>{msg.text}</div>}
-        <div className="flex gap-3">
+        <div className="flex gap-3 max-sm:[&>button]:flex-1">
           <button type="submit" className={primaryBtn}>حفظ</button>
           <button type="button" className={secondaryBtn} onClick={onClose}>إغلاق</button>
         </div>

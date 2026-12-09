@@ -38,15 +38,15 @@ const Legend = () => (
 );
 
 const Tile = ({ label, value, icon: Icon, swatch }: { label: string; value: number; icon: typeof Archive; swatch?: string }) => (
-  <div className="sheet p-5 flex items-start justify-between gap-3">
-    <div>
+  <div className="sheet p-4 sm:p-5 flex items-start justify-between gap-2 sm:gap-3">
+    <div className="min-w-0">
       <div className="text-sm text-text-muted flex items-center gap-2">
         {swatch && <span className="w-2.5 h-2.5 rounded-sm" style={{ background: swatch }} aria-hidden="true" />}
         {label}
       </div>
-      <div className="font-serif text-4xl font-bold text-ink mt-1 tabular-nums">{fmt(value)}</div>
+      <div className="font-serif text-3xl sm:text-4xl font-bold text-ink mt-1 tabular-nums">{fmt(value)}</div>
     </div>
-    <span className="w-10 h-10 rounded-xl bg-iph-gold-cream border border-rule flex items-center justify-center text-seal-text">
+    <span className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-iph-gold-cream border border-rule flex items-center justify-center text-seal-text">
       <Icon className="w-5 h-5" aria-hidden="true" />
     </span>
   </div>
@@ -100,8 +100,8 @@ const MonthlyChart = ({ months }: { months: Stats['months'] }) => {
         </div>
       </div>
       <div className="flex mr-10 flex-row-reverse mt-2">
-        {months.map(m => (
-          <div key={m.month} className="flex-1 text-center text-[11px] text-text-muted">{monthLabel(m.month)}</div>
+        {months.map((m, i) => (
+          <div key={m.month} className={`flex-1 min-w-0 text-center text-[11px] text-text-muted whitespace-nowrap ${i % 2 ? 'max-sm:invisible' : ''}`}>{monthLabel(m.month)}</div>
         ))}
       </div>
     </div>
@@ -120,7 +120,7 @@ const FolderChart = ({ folders }: { folders: Stats['folders'] }) => {
         return (
           <li
             key={f.id}
-            className="relative grid grid-cols-[minmax(120px,200px)_1fr] items-center gap-3"
+            className="relative grid grid-cols-[minmax(90px,200px)_1fr] items-center gap-3"
             onMouseEnter={() => setHover(f.id)}
             onMouseLeave={() => setHover(null)}
             onFocus={() => setHover(f.id)}
@@ -138,7 +138,7 @@ const FolderChart = ({ folders }: { folders: Stats['folders'] }) => {
               <span className="text-sm font-semibold text-text tabular-nums shrink-0">{fmt(total)}</span>
             </div>
             {hover === f.id && (
-              <div className="absolute -top-2 right-[210px] -translate-y-full z-10 whitespace-nowrap rounded-lg bg-text text-white text-xs px-3 py-2 shadow-lg pointer-events-none">
+              <div className="absolute -top-2 right-0 sm:right-[210px] -translate-y-full z-10 whitespace-nowrap rounded-lg bg-text text-white text-xs px-3 py-2 shadow-lg pointer-events-none">
                 <div className="font-semibold mb-1">{f.name}</div>
                 <div className="flex items-center gap-2"><span className="w-2 h-2 rounded-sm" style={{ background: IN_COLOR }} /> وارد: <b className="tabular-nums">{f.incoming}</b></div>
                 <div className="flex items-center gap-2"><span className="w-2 h-2 rounded-sm" style={{ background: OUT_COLOR }} /> صادر: <b className="tabular-nums">{f.outgoing}</b></div>
@@ -176,21 +176,20 @@ const ArchiveSummary = () => {
   }, [folders]);
 
   return (
-    <div dir="rtl" className="max-w-[1400px] mx-auto px-4 sm:px-6 py-8">
-      <div className="mb-6">
-        <p className="text-xs font-semibold text-seal-text mb-1">نظرة عامة</p>
-        <h1 className="register-title text-3xl">ملخص الأرشيف</h1>
+    <div dir="rtl" className="max-w-[1400px] mx-auto px-3 sm:px-6 py-5 sm:py-8">
+      <div className="mb-5 sm:mb-6">
+        <h1 className="register-title text-2xl sm:text-3xl">ملخص الأرشيف</h1>
       </div>
 
       {/* Filters: one row above the charts */}
-      <div className="sheet p-4 mb-6 grid grid-cols-1 md:grid-cols-[1fr_170px_170px_auto] gap-3 items-center">
-        <select className={inputClass} value={filters.folderId} onChange={e => setFilters({ ...filters, folderId: e.target.value })} aria-label="المجلد">
+      <div className="sheet p-3 sm:p-4 mb-5 sm:mb-6 grid grid-cols-2 md:grid-cols-[1fr_170px_170px_auto] gap-3 items-center">
+        <select className={`${inputClass} col-span-2 md:col-span-1`} value={filters.folderId} onChange={e => setFilters({ ...filters, folderId: e.target.value })} aria-label="المجلد">
           <option value="">كل المجلدات المتاحة لي</option>
           {roots.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
         </select>
         <DateInput value={filters.from} onChange={v => setFilters({ ...filters, from: v })} ariaLabel="من تاريخ" />
         <DateInput value={filters.to} onChange={v => setFilters({ ...filters, to: v })} ariaLabel="إلى تاريخ" />
-        <button className={secondaryBtn} onClick={() => setAsTable(v => !v)} aria-pressed={asTable}>
+        <button className={`${secondaryBtn} col-span-2 md:col-span-1`} onClick={() => setAsTable(v => !v)} aria-pressed={asTable}>
           {asTable ? <><BarChart3 className="w-4 h-4" aria-hidden="true" /> عرض كرسم</> : <><Table2 className="w-4 h-4" aria-hidden="true" /> عرض كجدول</>}
         </button>
       </div>
@@ -199,17 +198,17 @@ const ArchiveSummary = () => {
 
       {stats && (
         <>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-5 sm:mb-6">
             <Tile label="إجمالي السجلات" value={stats.totals.records} icon={Archive} />
             <Tile label="وارد" value={stats.totals.incoming} icon={ArrowDownToLine} swatch={IN_COLOR} />
             <Tile label="صادر" value={stats.totals.outgoing} icon={ArrowUpFromLine} swatch={OUT_COLOR} />
             <Tile label="الملفات المرفقة" value={stats.totals.files} icon={Paperclip} />
           </div>
 
-          <div className="grid grid-cols-1 xl:grid-cols-[1.4fr_1fr] gap-6">
-            <section className="sheet p-5">
+          <div className="grid grid-cols-1 xl:grid-cols-[1.4fr_1fr] gap-4 sm:gap-6">
+            <section className="sheet p-4 sm:p-5 min-w-0">
               <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-                <h2 className="font-serif text-lg font-bold text-ink">البريد حسب الشهر (آخر 12 شهرا، حسب تاريخ الرسالة)</h2>
+                <h2 className="font-serif text-base sm:text-lg font-bold text-ink text-balance">البريد حسب الشهر (آخر 12 شهرا، حسب تاريخ الرسالة)</h2>
                 {!asTable && <Legend />}
               </div>
               {asTable ? (
@@ -226,9 +225,9 @@ const ArchiveSummary = () => {
               )}
             </section>
 
-            <section className="sheet p-5">
+            <section className="sheet p-4 sm:p-5 min-w-0">
               <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-                <h2 className="font-serif text-lg font-bold text-ink">حسب المجلد الرئيسي</h2>
+                <h2 className="font-serif text-base sm:text-lg font-bold text-ink">حسب المجلد الرئيسي</h2>
                 {!asTable && <Legend />}
               </div>
               {asTable ? (

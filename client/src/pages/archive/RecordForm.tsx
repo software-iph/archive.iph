@@ -163,7 +163,7 @@ const RecordForm = ({ folder, record, onClose, onSaved }: Props) => {
                         <span className="truncate" dir="auto">{f.name}</span>
                         <span className="flex items-center gap-2 shrink-0">
                           <span className="text-xs text-slate-400">{formatSize(f.size)}</span>
-                          <button type="button" onClick={() => setFiles(files.filter((_, j) => j !== i))} className="text-rose-500 hover:bg-rose-50 rounded p-0.5" aria-label="إزالة">
+                          <button type="button" onClick={() => setFiles(files.filter((_, j) => j !== i))} className="text-rose-500 hover:bg-rose-50 rounded-lg w-9 h-9 inline-flex items-center justify-center" aria-label="إزالة">
                             <X className="w-4 h-4" />
                           </button>
                         </span>
@@ -180,7 +180,7 @@ const RecordForm = ({ folder, record, onClose, onSaved }: Props) => {
 
         {error && <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg text-sm" role="alert">{error}</div>}
 
-        <div className="flex justify-start gap-3 pt-2 border-t border-slate-100">
+        <div className="flex justify-start gap-3 pt-2 border-t border-slate-100 max-sm:[&>button]:flex-1">
           <button type="submit" className={primaryBtn} disabled={saving}>
             <Save className="w-4 h-4" /> {saving ? 'جار الحفظ...' : 'حفظ'}
           </button>

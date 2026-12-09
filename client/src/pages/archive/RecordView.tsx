@@ -100,27 +100,29 @@ const RecordView = ({ record, onClose, onEdit, onChanged }: Props) => {
           </span>
           <span className="text-xs text-slate-500">المجلد: {record.folder.name}</span>
           <div className="flex-1" />
-          <button className={secondaryBtn} onClick={() => setPrinting(true)}><Printer className="w-4 h-4" aria-hidden="true" /> طباعة النموذج</button>
-          {p.edit && <button className={secondaryBtn} onClick={onEdit}><Pencil className="w-4 h-4" /> تعديل</button>}
-          {p.delete && <button className={dangerBtn} onClick={removeRecord}><Trash2 className="w-4 h-4" /> حذف</button>}
+          <div className="w-full sm:w-auto grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
+            <button className={`${secondaryBtn} col-span-2`} onClick={() => setPrinting(true)}><Printer className="w-4 h-4" aria-hidden="true" /> طباعة النموذج</button>
+            {p.edit && <button className={`${secondaryBtn} ${p.delete ? '' : 'col-span-2'}`} onClick={onEdit}><Pencil className="w-4 h-4" /> تعديل</button>}
+            {p.delete && <button className={`${dangerBtn} ${p.edit ? '' : 'col-span-2'}`} onClick={removeRecord}><Trash2 className="w-4 h-4" /> حذف</button>}
+          </div>
         </div>
 
-        <dl className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-slate-50 border border-slate-200 rounded-xl p-4">
+        <dl className="grid grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-3 sm:gap-4 bg-slate-50 border border-slate-200 rounded-xl p-3.5 sm:p-4">
           <Field label="الجهة" value={record.party} />
           <Field label="الرقم الإشاري" value={record.referenceNumber} />
           <Field label="تاريخ الرسالة" value={formatDate(record.letterDate)} />
-          <div className="md:col-span-3"><Field label="الموضوع" value={record.subject} /></div>
+          <div className="col-span-2 md:col-span-3"><Field label="الموضوع" value={record.subject} /></div>
           <Field label="اسم المستلم" value={record.recipientName} />
           <Field label="الوثيقة" value={record.documentInfo} />
           <Field label="اسم الملف" value={record.fileName} />
-          <div className="md:col-span-3"><Field label="ملاحظات" value={record.notes} /></div>
+          <div className="col-span-2 md:col-span-3"><Field label="ملاحظات" value={record.notes} /></div>
           <Field label="التاريخ (تاريخ الأرشفة)" value={formatDateTime(record.createdAt)} />
           <Field label="أضافه" value={personName(record.createdBy)} />
-          <Field label="آخر تعديل" value={record.updatedBy ? `${personName(record.updatedBy)} — ${formatDateTime(record.updatedAt)}` : '—'} />
+          <div className="col-span-2 md:col-span-1"><Field label="آخر تعديل" value={record.updatedBy ? `${personName(record.updatedBy)} — ${formatDateTime(record.updatedAt)}` : '—'} /></div>
         </dl>
 
         <div {...dropProps} className={`rounded-xl transition-colors ${dragging ? 'ring-2 ring-seal bg-iph-gold-cream/60 p-2' : ''}`}>
-          <div className="flex items-center justify-between mb-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
             <h4 className="font-serif font-bold text-ink">الملفات ({record.files.length})</h4>
             {p.edit && (
               <>
@@ -133,16 +135,16 @@ const RecordView = ({ record, onClose, onEdit, onChanged }: Props) => {
           </div>
           <ul className="divide-y divide-slate-100 border border-slate-200 rounded-xl">
             {record.files.map(f => (
-              <li key={f.id} className={`flex items-center gap-3 px-4 py-2.5 ${preview?.file.id === f.id ? 'bg-iph-gold-cream' : ''}`}>
-                {isImage(f.mimeType) ? <ImageIcon className="w-5 h-5 text-emerald-600" /> : <FileText className="w-5 h-5 text-rose-600" />}
+              <li key={f.id} className={`flex items-center gap-2 sm:gap-3 px-3 sm:px-4 py-2 ${preview?.file.id === f.id ? 'bg-iph-gold-cream' : ''}`}>
+                {isImage(f.mimeType) ? <ImageIcon className="w-5 h-5 shrink-0 text-emerald-600" /> : <FileText className="w-5 h-5 shrink-0 text-rose-600" />}
                 <span className="flex-1 truncate text-sm font-medium" dir="auto">{f.originalName}</span>
-                <span className="text-xs text-slate-400">{formatSize(f.size)}</span>
+                <span className="text-xs text-slate-400 tabular-nums whitespace-nowrap max-sm:hidden">{formatSize(f.size)}</span>
                 {(isImage(f.mimeType) || isPdf(f.mimeType)) && (
-                  <button onClick={() => openPreview(f)} className="p-1.5 rounded hover:bg-slate-100 text-slate-600" title="عرض"><Eye className="w-4 h-4" /></button>
+                  <button onClick={() => openPreview(f)} className="w-10 h-10 shrink-0 inline-flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-600" title="عرض" aria-label="عرض"><Eye className="w-4 h-4" /></button>
                 )}
-                <button onClick={() => download(f)} className="p-1.5 rounded hover:bg-slate-100 text-slate-600" title="تنزيل"><Download className="w-4 h-4" /></button>
+                <button onClick={() => download(f)} className="w-10 h-10 shrink-0 inline-flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-600" title="تنزيل" aria-label="تنزيل"><Download className="w-4 h-4" /></button>
                 {p.edit && record.files.length > 1 && (
-                  <button onClick={() => removeFile(f)} className="p-1.5 rounded hover:bg-rose-50 text-rose-600" title="حذف الملف"><Trash2 className="w-4 h-4" /></button>
+                  <button onClick={() => removeFile(f)} className="w-10 h-10 shrink-0 inline-flex items-center justify-center rounded-lg hover:bg-rose-50 text-rose-600" title="حذف الملف" aria-label="حذف الملف"><Trash2 className="w-4 h-4" /></button>
                 )}
               </li>
             ))}
@@ -153,9 +155,9 @@ const RecordView = ({ record, onClose, onEdit, onChanged }: Props) => {
 
         {preview && (
           <div className="border border-slate-200 rounded-xl overflow-hidden">
-            <div className="bg-slate-100 px-4 py-2 text-sm font-semibold flex justify-between">
-              <span dir="auto">{preview.file.originalName}</span>
-              <button className="text-slate-500 hover:text-slate-800" onClick={() => setPreview(null)}>إغلاق العرض</button>
+            <div className="bg-slate-100 px-4 py-1 text-sm font-semibold flex items-center justify-between gap-3">
+              <span dir="auto" className="truncate min-w-0">{preview.file.originalName}</span>
+              <button className="shrink-0 min-h-10 text-slate-500 hover:text-slate-800" onClick={() => setPreview(null)}>إغلاق العرض</button>
             </div>
             {isImage(preview.file.mimeType) ? (
               <img src={preview.url} alt={preview.file.originalName} className="max-h-[70vh] mx-auto object-contain bg-white" />

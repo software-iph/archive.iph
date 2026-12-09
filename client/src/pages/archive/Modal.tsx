@@ -3,23 +3,35 @@ import { X } from 'lucide-react';
 
 type Props = { title: string; onClose: () => void; children: ReactNode; wide?: boolean };
 
+// Phones: full screen with the title bar kept at the top. Larger screens: a centred sheet.
 const Modal = ({ title, onClose, children, wide }: Props) => {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    // The page behind does not scroll while the dialog is open.
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prevOverflow;
+    };
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-start justify-center bg-[#2a1d18]/45 backdrop-blur-[2px] overflow-y-auto py-10 px-4" dir="rtl">
-      <div role="dialog" aria-modal="true" aria-label={title} className={`sheet w-full ${wide ? 'max-w-5xl' : 'max-w-2xl'}`}>
-        <div className="flex items-center justify-between gap-3 px-6 pt-5 pb-4 border-b border-rule">
-          <h3 className="register-title text-xl">{title}</h3>
-          <button onClick={onClose} className="w-10 h-10 inline-flex items-center justify-center rounded-lg text-text-muted hover:text-ink hover:bg-iph-gold-cream transition-colors" aria-label="إغلاق">
+    <div className="fixed inset-0 z-[60] flex items-stretch sm:items-start justify-center bg-[#2a1d18]/45 sm:backdrop-blur-[2px] overflow-y-auto overscroll-contain sm:py-10 sm:px-4" dir="rtl">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className={`sheet w-full min-h-full sm:min-h-0 !rounded-none sm:!rounded-[14px] !border-0 sm:!border ${wide ? 'sm:max-w-5xl' : 'sm:max-w-2xl'}`}
+      >
+        <div className="sticky top-0 z-10 bg-sheet flex items-center justify-between gap-3 px-4 sm:px-6 pt-[calc(0.75rem+env(safe-area-inset-top))] sm:pt-5 pb-3 sm:pb-4 border-b border-rule sm:rounded-t-[14px]">
+          <h3 className="register-title text-lg sm:text-xl min-w-0">{title}</h3>
+          <button onClick={onClose} className="w-11 h-11 shrink-0 inline-flex items-center justify-center rounded-lg text-text-muted hover:text-ink hover:bg-iph-gold-cream transition-colors" aria-label="إغلاق">
             <X className="w-5 h-5" />
           </button>
         </div>
-        <div className="p-6">{children}</div>
+        <div className="p-4 sm:p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:pb-6">{children}</div>
       </div>
     </div>
   );
