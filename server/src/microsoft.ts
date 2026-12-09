@@ -116,37 +116,54 @@ const inviteHtml = (name: string | null, invitedBy: string, email: string) => {
   <td width="34" valign="top" style="padding:0 0 14px 0">
     <div style="width:28px;height:28px;line-height:28px;border-radius:14px;background:#541c2c;color:#ffffff;font-size:14px;font-weight:bold;text-align:center">${n}</div>
   </td>
-  <td dir="rtl" align="right" valign="top" style="padding:3px 10px 14px 0;font-size:15px;line-height:1.7;color:#2a1d18;text-align:right">${html}</td>
+  <td class="text wrap" dir="rtl" align="right" valign="top" style="padding:3px 10px 14px 0;font-size:15px;line-height:1.7;color:#2a1d18;text-align:right">${html}</td>
 </tr>`;
   return `<!doctype html>
-<html dir="rtl" lang="ar"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<html dir="rtl" lang="ar"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="x-apple-disable-message-reformatting"><meta name="format-detection" content="telephone=no,address=no,email=no">
+<style>
+  a { color:#541c2c; }
+  .wrap { word-break:break-word; overflow-wrap:anywhere; }
+  @media only screen and (max-width:620px) {
+    .outer { padding:0 !important; }
+    .card { border-radius:0 !important; border-left:0 !important; border-right:0 !important; }
+    .head { border-radius:0 !important; padding:20px 18px !important; }
+    .px { padding-left:18px !important; padding-right:18px !important; }
+    .title { font-size:22px !important; }
+    .hello { font-size:19px !important; }
+    .text { font-size:16px !important; line-height:1.85 !important; }
+    .btnwrap { width:100% !important; }
+    .btn { display:block !important; padding:16px 10px !important; font-size:17px !important; }
+    .note { font-size:14px !important; }
+  }
+</style></head>
 <body dir="rtl" style="margin:0;padding:0;background:#f4efe8;font-family:Tahoma,'Segoe UI',Arial,sans-serif">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4efe8"><tr><td align="center" style="padding:28px 12px">
-<table role="presentation" dir="rtl" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#ffffff;border:1px solid #e4d8c8;border-radius:12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4efe8"><tr><td class="outer" align="center" style="padding:28px 12px">
+<table class="card" role="presentation" dir="rtl" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#ffffff;border:1px solid #e4d8c8;border-radius:12px">
 
-  <tr><td dir="rtl" align="right" style="background:#541c2c;border-radius:12px 12px 0 0;padding:24px 32px;text-align:right">
-    <div style="font-size:24px;font-weight:bold;color:#ffffff">أرشيف البريد</div>
+  <tr><td class="head" dir="rtl" align="right" style="background:#541c2c;border-radius:12px 12px 0 0;padding:24px 32px;text-align:right">
+    <div class="title" style="font-size:24px;font-weight:bold;color:#ffffff">أرشيف البريد</div>
     <div style="font-size:13px;color:#e8cfa8;margin-top:4px">نظام الأرشفة &middot; ${ltr("IPH")}</div>
   </td></tr>
   <tr><td style="height:4px;background:#c9a46a;font-size:0;line-height:0">&nbsp;</td></tr>
 
-  <tr><td dir="rtl" align="right" style="padding:30px 32px 6px 32px;text-align:right">
-    <div style="font-size:19px;font-weight:bold;color:#541c2c">مرحبا${name ? " " + esc(name) : ""}،</div>
-    <div style="font-size:15px;line-height:1.8;color:#2a1d18;margin-top:10px">
+  <tr><td class="px" dir="rtl" align="right" style="padding:30px 32px 6px 32px;text-align:right">
+    <div class="hello" style="font-size:19px;font-weight:bold;color:#541c2c">مرحبا${name ? " " + esc(name) : ""}،</div>
+    <div class="text" style="font-size:15px;line-height:1.8;color:#2a1d18;margin-top:10px">
       تمت إضافتك إلى نظام <b>أرشيف البريد</b> بواسطة <b>${esc(invitedBy)}</b>.
     </div>
   </td></tr>
 
-  <tr><td align="center" style="padding:22px 32px 8px 32px">
-    <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+  <tr><td class="px" align="center" style="padding:22px 32px 8px 32px">
+    <table class="btnwrap" role="presentation" cellpadding="0" cellspacing="0"><tr>
       <td align="center" style="background:#541c2c;border-radius:8px">
-        <a href="${esc(main)}" style="display:inline-block;padding:14px 40px;font-size:16px;font-weight:bold;color:#ffffff;text-decoration:none">فتح الأرشيف</a>
+        <a class="btn" href="${esc(main)}" style="display:inline-block;padding:14px 40px;font-size:16px;font-weight:bold;color:#ffffff;text-decoration:none">فتح الأرشيف</a>
       </td>
     </tr></table>
-    <div dir="ltr" style="font-size:12px;color:#8a7a70;margin-top:10px">${esc(main)}</div>
+    <div class="wrap" dir="ltr" style="font-size:12px;color:#8a7a70;margin-top:10px">${esc(main)}</div>
   </td></tr>
 
-  <tr><td dir="rtl" align="right" style="padding:20px 32px 4px 32px;text-align:right">
+  <tr><td class="px" dir="rtl" align="right" style="padding:20px 32px 4px 32px;text-align:right">
     <div style="font-size:15px;font-weight:bold;color:#541c2c;border-bottom:1px solid #efe6da;padding-bottom:8px;margin-bottom:14px">طريقة الدخول</div>
     <table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0">
       ${step(1, "اضغط زر <b>فتح الأرشيف</b> أعلاه.")}
@@ -155,9 +172,9 @@ const inviteHtml = (name: string | null, invitedBy: string, email: string) => {
     </table>
   </td></tr>
 
-  <tr><td dir="rtl" align="right" style="padding:6px 32px 28px 32px;text-align:right">
+  <tr><td class="px" dir="rtl" align="right" style="padding:6px 32px 28px 32px;text-align:right">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-      <td dir="rtl" align="right" style="background:#faf6f0;border-right:4px solid #c9a46a;border-radius:6px;padding:14px 16px;font-size:13px;line-height:1.8;color:#5c4b43;text-align:right">
+      <td class="note wrap" dir="rtl" align="right" style="background:#faf6f0;border-right:4px solid #c9a46a;border-radius:6px;padding:14px 16px;font-size:13px;line-height:1.8;color:#5c4b43;text-align:right">
         &bull; لا تحتاج كلمة مرور جديدة: الدخول بحساب ${ms} الخاص بالشركة.<br>
         &bull; يعمل الأرشيف داخل شبكة الشركة فقط.<br>
         &bull; ترى المجلدات التي يمنحك المسؤول صلاحية عليها.
@@ -166,7 +183,7 @@ const inviteHtml = (name: string | null, invitedBy: string, email: string) => {
     </tr></table>
   </td></tr>
 
-  <tr><td dir="rtl" align="center" style="border-top:1px solid #efe6da;padding:16px 32px;font-size:12px;color:#9a8a80;text-align:center">
+  <tr><td class="px" dir="rtl" align="center" style="border-top:1px solid #efe6da;padding:16px 32px;font-size:12px;color:#9a8a80;text-align:center">
     رسالة تلقائية من نظام أرشيف البريد. لا ترد على هذه الرسالة.
   </td></tr>
 
