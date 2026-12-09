@@ -74,8 +74,17 @@ const getAppToken = async () => {
 const mailFrom = () => (process.env.MS_MAIL_FROM || "").trim();
 export const inviteMailEnabled = () => microsoftEnabled() && mailFrom().includes("@");
 
-/** Sign-in addresses, e.g. ["https://archive.iph-ly.com/login", "https://archive.iph-ly.com:5001/login"]. */
-export const signInLinks = () => cfg().origins.map(o => `${o}/login`);
+/**
+ * Sign-in addresses for invitations, main one first.
+ * The :5001 address opens from every company network (the 10.x Wi-Fi blocks 443), so it goes first.
+ * MS_INVITE_ORIGIN can name a different main address.
+ */
+export const signInLinks = () => {
+  const origins = cfg().origins;
+  const wanted = (process.env.MS_INVITE_ORIGIN || "").trim().replace(/\/+$/, "");
+  const main = origins.includes(wanted) ? wanted : origins.find(o => /:\d+$/.test(o)) || origins[0];
+  return [main, ...origins.filter(o => o !== main)].filter(Boolean).map(o => `${o}/login`);
+};
 
 const esc = (v: string) => v.replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]!));
 
@@ -86,7 +95,7 @@ export const inviteText = (name: string | null) => {
     `مرحبا${name ? " " + name : ""}،`,
     "تمت إضافتك إلى أرشيف البريد.",
     `افتح الرابط: ${main}`,
-    ...others.map(o => `(إذا لم يفتح من شبكة الـ Wi-Fi استخدم: ${o})`),
+    ...others.map(o => `(رابط آخر: ${o})`),
     "ثم اضغط «الدخول بحساب Microsoft» وادخل ببريد الشركة.",
   ].join("\n");
 };
@@ -102,7 +111,7 @@ const inviteHtml = (name: string | null, invitedBy: string) => {
 <p style="margin:0 0 20px">أضافك <b>${esc(invitedBy)}</b> إلى أرشيف البريد. ادخل بحساب الشركة (Microsoft)، ولا تحتاج كلمة مرور جديدة.</p>
 <p style="margin:0 0 24px;text-align:center"><a href="${esc(main)}" style="display:inline-block;background:#541c2c;color:#ffffff;text-decoration:none;padding:13px 30px;border-radius:10px;font-weight:bold">فتح الأرشيف</a></p>
 <p style="margin:0 0 8px">ثم اضغط <b>«الدخول بحساب Microsoft»</b>.</p>
-${others.map(o => `<p style="margin:0 0 8px;color:#6b5a52;font-size:13px">إذا لم يفتح الرابط من شبكة الـ Wi-Fi استخدم: <a href="${esc(o)}" dir="ltr" style="color:#541c2c">${esc(o)}</a></p>`).join("")}
+${others.map(o => `<p style="margin:0 0 8px;color:#6b5a52;font-size:13px">رابط آخر: <a href="${esc(o)}" dir="ltr" style="color:#541c2c">${esc(o)}</a></p>`).join("")}
 <p style="margin:18px 0 0;color:#6b5a52;font-size:13px">يعمل الأرشيف داخل شبكة الشركة فقط.</p>
 </td></tr></table></td></tr></table></body></html>`;
 };

@@ -162,7 +162,7 @@ It asks for the Directory (tenant) ID, the Application (client) ID, the secret (
 mailbox for invitations (`-` = none), tests them with Microsoft, saves them in `.env` and restarts the archive.
 
 **Adding a person:** Users page → New user → search the name → Save. They get an email
-"تمت إضافتك إلى أرشيف البريد" with the link (both addresses: normal and `:5001`), and press
+"تمت إضافتك إلى أرشيف البريد" with the `:5001` link (opens from every company network, the 10.x Wi-Fi too; the normal address is listed under it), and press
 «الدخول بحساب Microsoft». The «دعوة» button sends it again until their first sign-in.
 Turn it off again: `6-microsoft.sh --off`. **Before the secret expires**: make a new one and run the script again.
 
