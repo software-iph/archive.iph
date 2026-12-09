@@ -89,31 +89,90 @@ export const signInLinks = () => {
 const esc = (v: string) => v.replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]!));
 
 /** Plain text the admin can copy and send by hand (Teams, WhatsApp...) when email is not set up. */
-export const inviteText = (name: string | null) => {
+export const inviteText = (name: string | null, email?: string) => {
   const [main, ...others] = signInLinks();
   return [
     `مرحبا${name ? " " + name : ""}،`,
-    "تمت إضافتك إلى أرشيف البريد.",
-    `افتح الرابط: ${main}`,
-    ...others.map(o => `(رابط آخر: ${o})`),
-    "ثم اضغط «الدخول بحساب Microsoft» وادخل ببريد الشركة.",
+    "تمت إضافتك إلى نظام أرشيف البريد.",
+    "",
+    "طريقة الدخول:",
+    `1. افتح الرابط: ${main}`,
+    "2. اضغط زر «الدخول بحساب Microsoft\u200F».",
+    `3. ادخل ببريد الشركة${email ? ": " + email : ""} وكلمة مروره المعتادة.`,
+    ...(others.length ? ["", ...others.map(o => `رابط آخر: ${o}`)] : []),
+    "",
+    "لا تحتاج كلمة مرور جديدة. يعمل الأرشيف داخل شبكة الشركة فقط.",
   ].join("\n");
 };
 
-const inviteHtml = (name: string | null, invitedBy: string) => {
+// Outlook-safe: tables, inline styles, explicit direction on every block; Latin words are wrapped
+// so «...» and full stops stay on the right side in Arabic text.
+const inviteHtml = (name: string | null, invitedBy: string, email: string) => {
   const [main, ...others] = signInLinks();
-  return `<!doctype html><html dir="rtl" lang="ar"><body style="margin:0;background:#f6f1ea;font-family:Tahoma,Arial,sans-serif;color:#2a1d18">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 12px">
-<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #e7dccd">
-<tr><td style="background:#541c2c;color:#ffffff;padding:22px 28px;font-size:22px;font-weight:bold">أرشيف البريد</td></tr>
-<tr><td style="padding:28px;font-size:15px;line-height:1.9;text-align:right">
-<p style="margin:0 0 12px">مرحبا${name ? " " + esc(name) : ""}،</p>
-<p style="margin:0 0 20px">أضافك <b>${esc(invitedBy)}</b> إلى أرشيف البريد. ادخل بحساب الشركة (Microsoft)، ولا تحتاج كلمة مرور جديدة.</p>
-<p style="margin:0 0 24px;text-align:center"><a href="${esc(main)}" style="display:inline-block;background:#541c2c;color:#ffffff;text-decoration:none;padding:13px 30px;border-radius:10px;font-weight:bold">فتح الأرشيف</a></p>
-<p style="margin:0 0 8px">ثم اضغط <b>«الدخول بحساب Microsoft»</b>.</p>
-${others.map(o => `<p style="margin:0 0 8px;color:#6b5a52;font-size:13px">رابط آخر: <a href="${esc(o)}" dir="ltr" style="color:#541c2c">${esc(o)}</a></p>`).join("")}
-<p style="margin:18px 0 0;color:#6b5a52;font-size:13px">يعمل الأرشيف داخل شبكة الشركة فقط.</p>
-</td></tr></table></td></tr></table></body></html>`;
+  const ltr = (t: string) => `<span dir="ltr" style="unicode-bidi:embed">${esc(t)}</span>`;
+  const ms = `<span dir="ltr" style="unicode-bidi:embed">Microsoft</span>&rlm;`;
+  const step = (n: number, html: string) => `
+<tr>
+  <td width="34" valign="top" style="padding:0 0 14px 0">
+    <div style="width:28px;height:28px;line-height:28px;border-radius:14px;background:#541c2c;color:#ffffff;font-size:14px;font-weight:bold;text-align:center">${n}</div>
+  </td>
+  <td dir="rtl" align="right" valign="top" style="padding:3px 10px 14px 0;font-size:15px;line-height:1.7;color:#2a1d18;text-align:right">${html}</td>
+</tr>`;
+  return `<!doctype html>
+<html dir="rtl" lang="ar"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body dir="rtl" style="margin:0;padding:0;background:#f4efe8;font-family:Tahoma,'Segoe UI',Arial,sans-serif">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4efe8"><tr><td align="center" style="padding:28px 12px">
+<table role="presentation" dir="rtl" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#ffffff;border:1px solid #e4d8c8;border-radius:12px">
+
+  <tr><td dir="rtl" align="right" style="background:#541c2c;border-radius:12px 12px 0 0;padding:24px 32px;text-align:right">
+    <div style="font-size:24px;font-weight:bold;color:#ffffff">أرشيف البريد</div>
+    <div style="font-size:13px;color:#e8cfa8;margin-top:4px">نظام الأرشفة &middot; ${ltr("IPH")}</div>
+  </td></tr>
+  <tr><td style="height:4px;background:#c9a46a;font-size:0;line-height:0">&nbsp;</td></tr>
+
+  <tr><td dir="rtl" align="right" style="padding:30px 32px 6px 32px;text-align:right">
+    <div style="font-size:19px;font-weight:bold;color:#541c2c">مرحبا${name ? " " + esc(name) : ""}،</div>
+    <div style="font-size:15px;line-height:1.8;color:#2a1d18;margin-top:10px">
+      تمت إضافتك إلى نظام <b>أرشيف البريد</b> بواسطة <b>${esc(invitedBy)}</b>.
+    </div>
+  </td></tr>
+
+  <tr><td align="center" style="padding:22px 32px 8px 32px">
+    <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+      <td align="center" style="background:#541c2c;border-radius:8px">
+        <a href="${esc(main)}" style="display:inline-block;padding:14px 40px;font-size:16px;font-weight:bold;color:#ffffff;text-decoration:none">فتح الأرشيف</a>
+      </td>
+    </tr></table>
+    <div dir="ltr" style="font-size:12px;color:#8a7a70;margin-top:10px">${esc(main)}</div>
+  </td></tr>
+
+  <tr><td dir="rtl" align="right" style="padding:20px 32px 4px 32px;text-align:right">
+    <div style="font-size:15px;font-weight:bold;color:#541c2c;border-bottom:1px solid #efe6da;padding-bottom:8px;margin-bottom:14px">طريقة الدخول</div>
+    <table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0">
+      ${step(1, "اضغط زر <b>فتح الأرشيف</b> أعلاه.")}
+      ${step(2, `في صفحة الدخول اضغط <b>«الدخول بحساب ${ms}»</b>.`)}
+      ${step(3, `ادخل ببريد الشركة ${ltr(email)} وكلمة مروره المعتادة.`)}
+    </table>
+  </td></tr>
+
+  <tr><td dir="rtl" align="right" style="padding:6px 32px 28px 32px;text-align:right">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+      <td dir="rtl" align="right" style="background:#faf6f0;border-right:4px solid #c9a46a;border-radius:6px;padding:14px 16px;font-size:13px;line-height:1.8;color:#5c4b43;text-align:right">
+        &bull; لا تحتاج كلمة مرور جديدة: الدخول بحساب ${ms} الخاص بالشركة.<br>
+        &bull; يعمل الأرشيف داخل شبكة الشركة فقط.<br>
+        &bull; ترى المجلدات التي يمنحك المسؤول صلاحية عليها.
+        ${others.map(o => `<br>&bull; رابط آخر: <a href="${esc(o)}" style="color:#541c2c">${ltr(o)}</a>`).join("")}
+      </td>
+    </tr></table>
+  </td></tr>
+
+  <tr><td dir="rtl" align="center" style="border-top:1px solid #efe6da;padding:16px 32px;font-size:12px;color:#9a8a80;text-align:center">
+    رسالة تلقائية من نظام أرشيف البريد. لا ترد على هذه الرسالة.
+  </td></tr>
+
+</table>
+</td></tr></table>
+</body></html>`;
 };
 
 /** Sends the invitation. Never throws: returns "sent", "off" (no sender mailbox set) or "failed". */
@@ -126,7 +185,7 @@ export const sendInvite = async (to: string, name: string | null, invitedBy: str
       body: JSON.stringify({
         message: {
           subject: "تمت إضافتك إلى أرشيف البريد",
-          body: { contentType: "HTML", content: inviteHtml(name, invitedBy) },
+          body: { contentType: "HTML", content: inviteHtml(name, invitedBy, to) },
           toRecipients: [{ emailAddress: { address: to, name: name || undefined } }],
         },
         saveToSentItems: true,

@@ -366,7 +366,7 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     const actor = await prisma.user.findUnique({ where: { id: actorId }, select: { name: true, email: true } });
     const status = await sendInvite(target.email, target.name, actor?.name || actor?.email || "مدير النظام");
     if (status === "sent") await log(actorId, "USER_INVITE", "user", target.id, target.createdById ?? actorId, { email: target.email });
-    return { invite: status, inviteText: inviteText(target.name) };
+    return { invite: status, inviteText: inviteText(target.name, target.email) };
   };
 
   // Send the invitation again (or get the text to send by hand).
