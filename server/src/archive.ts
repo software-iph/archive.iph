@@ -9,6 +9,9 @@ import path from "path";
 import ExcelJS from "exceljs";
 import { cleanQuery, fileQuery, startTextIndexer } from "./textindex";
 import { inviteText, microsoftEnabled, sendInvite } from "./microsoft";
+import { say } from "./lang";
+import PizZip from "pizzip";
+import Docxtemplater from "docxtemplater";
 
 const MIN_PASSWORD_LENGTH = 6;
 const MAX_FILE_MB = 20;
@@ -35,8 +38,10 @@ type Perms = { view: boolean; add: boolean; edit: boolean; delete: boolean; mana
 const NONE: Perms = { view: false, add: false, edit: false, delete: false, manage: false };
 const ALL: Perms = { view: true, add: true, edit: true, delete: true, manage: true };
 
+// Carries the Arabic message (message) and its English version (en); the handler picks one by X-Lang.
 class HttpError extends Error {
-  constructor(public status: number, message: string) { super(message); }
+  constructor(public status: number, message: string, public en: string = message) { super(message); }
+  textFor(req: any) { return say(req, this.message, this.en); }
 }
 
 // Multer reads file names as latin1; convert so Arabic names are kept.
@@ -68,7 +73,7 @@ const upload = multer({
     const ext = path.extname(fixFileName(file.originalname)).toLowerCase();
     const types = ALLOWED_FILES[ext];
     if (types && (types.includes(file.mimetype) || GENERIC_TYPES.includes(file.mimetype))) return cb(null, true);
-    cb(new HttpError(400, `نوع الملف غير مسموح: ${fixFileName(file.originalname)}`));
+    cb(new HttpError(400, `نوع الملف غير مسموح: ${fixFileName(file.originalname)}`, `File type not allowed: ${fixFileName(file.originalname)}`));
   },
 });
 
@@ -76,10 +81,10 @@ const upload = multer({
 const receiveFiles: RequestHandler = (req, res, next) => {
   upload.array("files", MAX_FILES_PER_UPLOAD)(req, res, (err: any) => {
     if (!err) return next();
-    if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
-    if (err?.code === "LIMIT_FILE_SIZE") return res.status(400).json({ error: `حجم الملف أكبر من ${MAX_FILE_MB} ميغابايت` });
-    if (err?.code === "LIMIT_FILE_COUNT") return res.status(400).json({ error: `الحد الأقصى ${MAX_FILES_PER_UPLOAD} ملفات في المرة الواحدة` });
-    return res.status(400).json({ error: "فشل رفع الملفات" });
+    if (err instanceof HttpError) return res.status(err.status).json({ error: err.textFor(req) });
+    if (err?.code === "LIMIT_FILE_SIZE") return res.status(400).json({ error: say(req, `حجم الملف أكبر من ${MAX_FILE_MB} ميغابايت`, `File is larger than ${MAX_FILE_MB} MB`) });
+    if (err?.code === "LIMIT_FILE_COUNT") return res.status(400).json({ error: say(req, `الحد الأقصى ${MAX_FILES_PER_UPLOAD} ملفات في المرة الواحدة`, `At most ${MAX_FILES_PER_UPLOAD} files at a time`) });
+    return res.status(400).json({ error: say(req, "فشل رفع الملفات", "File upload failed") });
   });
 };
 
@@ -140,8 +145,8 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     return { folders, byId, perms, descendants, visibleIds };
   };
 
-  const ensure = (ok: boolean, message = "ليس لديك صلاحية لهذا الإجراء") => {
-    if (!ok) throw new HttpError(403, message);
+  const ensure = (ok: boolean, message = "ليس لديك صلاحية لهذا الإجراء", en = "You don't have permission for this action") => {
+    if (!ok) throw new HttpError(403, message, en);
   };
 
   const isOwnerOfAnything = async (userId: number) =>
@@ -153,19 +158,20 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
       await fn(req, res);
     } catch (e: any) {
       removeUploaded(req.files);
-      if (e instanceof HttpError) return res.status(e.status).json({ error: e.message });
+      if (e instanceof HttpError) return res.status(e.status).json({ error: e.textFor(req) });
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
-        return res.status(409).json({ error: "القيمة مستخدمة من قبل" });
+        return res.status(409).json({ error: say(req, "القيمة مستخدمة من قبل", "This value is already in use") });
       }
       console.error(e);
-      res.status(500).json({ error: "حدث خطأ في الخادم" });
+      res.status(500).json({ error: say(req, "حدث خطأ في الخادم", "Server error") });
     }
   };
 
-  const text = (v: any, field: string, required: boolean, max = 1000) => {
+  // field = [Arabic name, English name]
+  const text = (v: any, field: [string, string], required: boolean, max = 1000) => {
     const s = typeof v === "string" ? v.trim() : v == null ? "" : String(v).trim();
-    if (required && !s) throw new HttpError(400, `الحقل مطلوب: ${field}`);
-    if (s.length > max) throw new HttpError(400, `الحقل طويل جدا: ${field}`);
+    if (required && !s) throw new HttpError(400, `الحقل مطلوب: ${field[0]}`, `Required field: ${field[1]}`);
+    if (s.length > max) throw new HttpError(400, `الحقل طويل جدا: ${field[0]}`, `Field is too long: ${field[1]}`);
     return s || null;
   };
 
@@ -207,21 +213,21 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
 
   app.post(`${R}/folders`, authenticate, handle(async (req, res) => {
     const user: SessionUser = req.user;
-    const name = text(req.body?.name, "اسم المجلد", true, 200)!;
+    const name = text(req.body?.name, ["اسم المجلد", "Folder name"], true, 200)!;
     const parentId = req.body?.parentId ? Number(req.body.parentId) : null;
     let ownerId: number;
 
     if (parentId === null) {
       // Main folder: main admin only, with an owner.
-      ensure(user.role === "ADMIN", "فقط مدير النظام يمكنه إنشاء مجلد رئيسي");
+      ensure(user.role === "ADMIN", "فقط مدير النظام يمكنه إنشاء مجلد رئيسي", "Only the main admin can create a top-level folder");
       ownerId = Number(req.body?.ownerId);
       const owner = await prisma.user.findUnique({ where: { id: ownerId } });
-      if (!owner) throw new HttpError(400, "اختر مالك المجلد");
+      if (!owner) throw new HttpError(400, "اختر مالك المجلد", "Choose the folder owner");
     } else {
       const acc = await accessFor(user);
       const parent = acc.byId.get(parentId);
-      if (!parent) throw new HttpError(404, "المجلد غير موجود");
-      ensure(acc.perms(parentId).manage, "فقط مالك المجلد يمكنه إنشاء مجلدات فرعية");
+      if (!parent) throw new HttpError(404, "المجلد غير موجود", "Folder not found");
+      ensure(acc.perms(parentId).manage, "فقط مالك المجلد يمكنه إنشاء مجلدات فرعية", "Only the folder owner can create subfolders");
       ownerId = parent.ownerId;
     }
 
@@ -235,11 +241,11 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     const id = Number(req.params.id);
     const acc = await accessFor(user);
     const folder = acc.byId.get(id);
-    if (!folder) throw new HttpError(404, "المجلد غير موجود");
+    if (!folder) throw new HttpError(404, "المجلد غير موجود", "Folder not found");
     ensure(acc.perms(id).manage);
 
     if (req.body?.name !== undefined) {
-      const name = text(req.body.name, "اسم المجلد", true, 200)!;
+      const name = text(req.body.name, ["اسم المجلد", "Folder name"], true, 200)!;
       if (name !== folder.name) {
         await prisma.archiveFolder.update({ where: { id }, data: { name } });
         await log(user.id, "FOLDER_RENAME", "folder", id, folder.ownerId, { from: folder.name, to: name });
@@ -247,10 +253,10 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     }
     // Changing the owner of a main folder (main admin only) moves the whole tree.
     if (req.body?.ownerId !== undefined && Number(req.body.ownerId) !== folder.ownerId) {
-      ensure(user.role === "ADMIN" && folder.parentId === null, "فقط مدير النظام يمكنه تغيير مالك المجلد الرئيسي");
+      ensure(user.role === "ADMIN" && folder.parentId === null, "فقط مدير النظام يمكنه تغيير مالك المجلد الرئيسي", "Only the main admin can change the owner of a top-level folder");
       const newOwnerId = Number(req.body.ownerId);
       const owner = await prisma.user.findUnique({ where: { id: newOwnerId } });
-      if (!owner) throw new HttpError(400, "المالك غير موجود");
+      if (!owner) throw new HttpError(400, "المالك غير موجود", "Owner not found");
       await prisma.archiveFolder.updateMany({ where: { id: { in: acc.descendants(id) } }, data: { ownerId: newOwnerId } });
       await log(user.id, "FOLDER_OWNER_CHANGE", "folder", id, newOwnerId, { from: folder.ownerId, to: newOwnerId });
     }
@@ -262,12 +268,12 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     const id = Number(req.params.id);
     const acc = await accessFor(user);
     const folder = acc.byId.get(id);
-    if (!folder) throw new HttpError(404, "المجلد غير موجود");
+    if (!folder) throw new HttpError(404, "المجلد غير موجود", "Folder not found");
     ensure(acc.perms(id).manage);
-    if (folder.parentId === null) ensure(user.role === "ADMIN", "فقط مدير النظام يمكنه حذف مجلد رئيسي");
-    if (acc.folders.some(f => f.parentId === id)) throw new HttpError(400, "احذف المجلدات الفرعية أولا");
+    if (folder.parentId === null) ensure(user.role === "ADMIN", "فقط مدير النظام يمكنه حذف مجلد رئيسي", "Only the main admin can delete a top-level folder");
+    if (acc.folders.some(f => f.parentId === id)) throw new HttpError(400, "احذف المجلدات الفرعية أولا", "Delete the subfolders first");
     if (await prisma.archiveRecord.count({ where: { folderId: id, deletedAt: null } })) {
-      throw new HttpError(400, "المجلد يحتوي على سجلات، لا يمكن حذفه");
+      throw new HttpError(400, "المجلد يحتوي على سجلات، لا يمكن حذفه", "The folder contains records and cannot be deleted");
     }
     await prisma.archiveFolder.update({ where: { id }, data: { deletedAt: new Date() } });
     await log(user.id, "FOLDER_DELETE", "folder", id, folder.ownerId, { name: folder.name });
@@ -279,7 +285,7 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     const user: SessionUser = req.user;
     const id = Number(req.params.id);
     const acc = await accessFor(user);
-    if (!acc.byId.get(id)) throw new HttpError(404, "المجلد غير موجود");
+    if (!acc.byId.get(id)) throw new HttpError(404, "المجلد غير موجود", "Folder not found");
     ensure(acc.perms(id).manage);
     const rows = await prisma.folderPermission.findMany({
       where: { folderId: id },
@@ -293,14 +299,14 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     const id = Number(req.params.id);
     const acc = await accessFor(user);
     const folder = acc.byId.get(id);
-    if (!folder) throw new HttpError(404, "المجلد غير موجود");
+    if (!folder) throw new HttpError(404, "المجلد غير موجود", "Folder not found");
     ensure(acc.perms(id).manage);
 
     const targetId = Number(req.body?.userId);
     const target = await prisma.user.findUnique({ where: { id: targetId } });
-    if (!target) throw new HttpError(400, "المستخدم غير موجود");
+    if (!target) throw new HttpError(400, "المستخدم غير موجود", "User not found");
     // Owners can only give access to users they created; the main admin to anyone.
-    if (user.role !== "ADMIN") ensure(target.createdById === user.id, "يمكنك منح الصلاحيات للمستخدمين الذين أنشأتهم فقط");
+    if (user.role !== "ADMIN") ensure(target.createdById === user.id, "يمكنك منح الصلاحيات للمستخدمين الذين أنشأتهم فقط", "You can only give permissions to users you created");
 
     const p = {
       canView: !!req.body?.canView,
@@ -329,10 +335,56 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     id: true, name: true, email: true, role: true, isActive: true, createdById: true, createdAt: true, totpEnabled: true, microsoftId: true,
   } as const;
 
+  // The main admin's user management also shows code access (departments) and folder access.
+  const adminUserSelect = {
+    ...userSelect,
+    departments: { select: { id: true, name: true, shortcut: true } },
+    publishTGroups: { select: { id: true, value: true, name: true } },
+    folderPermissions: {
+      where: { folder: { deletedAt: null } },
+      select: { folderId: true, canView: true, canAdd: true, canEdit: true, canDelete: true },
+    },
+    ownedFolders: { where: { deletedAt: null, parentId: null }, select: { id: true, name: true } },
+  } as const;
+
+  const idList = (v: any): number[] | undefined =>
+    Array.isArray(v) ? [...new Set(v.map(Number).filter(Number.isInteger))] : undefined;
+
+  // Main admin: replace one user's folder access with the given list (folders left out lose their access).
+  const setGrants = async (actorId: number, target: { id: number; email: string }, list: any) => {
+    if (!Array.isArray(list)) return;
+    const folders = new Map((await prisma.archiveFolder.findMany({ where: { deletedAt: null } })).map(f => [f.id, f]));
+    const wanted = new Map<number, { canView: boolean; canAdd: boolean; canEdit: boolean; canDelete: boolean }>();
+    for (const g of list) {
+      const folderId = Number(g?.folderId);
+      if (!folders.has(folderId)) continue;
+      const p = { canView: !!g.canView, canAdd: !!g.canAdd, canEdit: !!g.canEdit, canDelete: !!g.canDelete };
+      if (p.canAdd || p.canEdit || p.canDelete) p.canView = true;
+      if (p.canView) wanted.set(folderId, p);
+    }
+    const current = await prisma.folderPermission.findMany({ where: { userId: target.id } });
+    for (const row of current) {
+      if (!wanted.has(row.folderId)) {
+        await prisma.folderPermission.delete({ where: { id: row.id } });
+        await log(actorId, "PERMISSION_REMOVE", "folder", row.folderId, folders.get(row.folderId)?.ownerId ?? null, { userId: target.id, user: target.email });
+      }
+    }
+    for (const [folderId, p] of wanted) {
+      const old = current.find(r => r.folderId === folderId);
+      if (old && old.canView === p.canView && old.canAdd === p.canAdd && old.canEdit === p.canEdit && old.canDelete === p.canDelete) continue;
+      await prisma.folderPermission.upsert({
+        where: { folderId_userId: { folderId, userId: target.id } },
+        create: { folderId, userId: target.id, ...p },
+        update: p,
+      });
+      await log(actorId, "PERMISSION_SET", "folder", folderId, folders.get(folderId)!.ownerId, { userId: target.id, user: target.email, ...p });
+    }
+  };
+
   app.get(`${R}/users`, authenticate, handle(async (req, res) => {
     const user: SessionUser = req.user;
     if (user.role === "ADMIN") {
-      return res.json(await prisma.user.findMany({ select: userSelect, orderBy: { id: "asc" } }));
+      return res.json(await prisma.user.findMany({ select: adminUserSelect, orderBy: { id: "asc" } }));
     }
     ensure(await isOwnerOfAnything(user.id));
     res.json(await prisma.user.findMany({ where: { createdById: user.id }, select: userSelect, orderBy: { id: "asc" } }));
@@ -340,23 +392,33 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
 
   app.post(`${R}/users`, authenticate, handle(async (req, res) => {
     const user: SessionUser = req.user;
-    ensure(user.role === "ADMIN" || (await isOwnerOfAnything(user.id)), "فقط مالك مجلد يمكنه إنشاء مستخدمين");
-    const name = text(req.body?.name, "الاسم", true, 200)!;
-    const email = text(req.body?.email, "البريد الإلكتروني", true, 200)!.toLowerCase();
+    ensure(user.role === "ADMIN" || (await isOwnerOfAnything(user.id)), "فقط مالك مجلد يمكنه إنشاء مستخدمين", "Only a folder owner can create users");
+    const name = text(req.body?.name, ["الاسم", "Name"], true, 200)!;
+    const email = text(req.body?.email, ["البريد الإلكتروني", "Email"], true, 200)!.toLowerCase();
     const role = user.role === "ADMIN" && req.body?.role === "ADMIN" ? "ADMIN" : "USER";
     // With Microsoft sign-in on, only main admins get a password; others sign in with their company account
     // (an unknown random password is stored so the password sign-in can never match).
     const usesMicrosoft = microsoftEnabled() && role !== "ADMIN";
     const password = usesMicrosoft ? crypto.randomBytes(32).toString("base64") : String(req.body?.password || "");
-    if (password.length < MIN_PASSWORD_LENGTH) throw new HttpError(400, `كلمة المرور ${MIN_PASSWORD_LENGTH} أحرف على الأقل`);
+    if (password.length < MIN_PASSWORD_LENGTH) throw new HttpError(400, `كلمة المرور ${MIN_PASSWORD_LENGTH} أحرف على الأقل`, `Password must be at least ${MIN_PASSWORD_LENGTH} characters`);
     if (await prisma.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } } })) {
-      throw new HttpError(409, "البريد الإلكتروني مستخدم من قبل");
+      throw new HttpError(409, "البريد الإلكتروني مستخدم من قبل", "This email is already in use");
     }
+    // Code access (departments) is given by the main admin only. Users that folder owners create are archive-only.
+    const departmentIds = user.role === "ADMIN" ? idList(req.body?.departmentIds) ?? [] : [];
+    const publishTGroupIds = user.role === "ADMIN" ? idList(req.body?.publishTGroupIds) ?? [] : [];
     const created = await prisma.user.create({
-      data: { name, email, password: await bcrypt.hash(password, 10), role, createdById: user.id },
+      data: {
+        name, email, password: await bcrypt.hash(password, 10), role, createdById: user.id,
+        departments: { connect: departmentIds.map(id => ({ id })) },
+        publishTGroups: { connect: publishTGroupIds.map(id => ({ id })) },
+      },
       select: userSelect,
     });
-    await log(user.id, "USER_CREATE", "user", created.id, user.id, { name, email, role: created.role, ...(usesMicrosoft ? { microsoft: true } : {}) });
+    await log(user.id, "USER_CREATE", "user", created.id, user.id, {
+      name, email, role: created.role, ...(departmentIds.length ? { departments: departmentIds.length } : {}), ...(usesMicrosoft ? { microsoft: true } : {}),
+    });
+    if (user.role === "ADMIN") await setGrants(user.id, created, req.body?.grants);
     if (!usesMicrosoft) return res.json(created);
     // Microsoft users get an invitation email with the link (or the admin copies the text).
     res.json({ ...created, ...(await invite(user.id, created)) });
@@ -373,10 +435,10 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
   app.post(`${R}/users/:id/invite`, authenticate, handle(async (req, res) => {
     const user: SessionUser = req.user;
     const target = await prisma.user.findUnique({ where: { id: Number(req.params.id) } });
-    if (!target) throw new HttpError(404, "المستخدم غير موجود");
-    ensure(user.role === "ADMIN" || target.createdById === user.id, "يمكنك دعوة المستخدمين الذين أنشأتهم فقط");
-    if (!microsoftEnabled() || target.role === "ADMIN") throw new HttpError(400, "الدعوة لمستخدمي حساب Microsoft فقط");
-    if (!target.isActive) throw new HttpError(400, "هذا الحساب موقوف");
+    if (!target) throw new HttpError(404, "المستخدم غير موجود", "User not found");
+    ensure(user.role === "ADMIN" || target.createdById === user.id, "يمكنك دعوة المستخدمين الذين أنشأتهم فقط", "You can only invite users you created");
+    if (!microsoftEnabled() || target.role === "ADMIN") throw new HttpError(400, "الدعوة لمستخدمي حساب Microsoft فقط", "Invitations are only for Microsoft account users");
+    if (!target.isActive) throw new HttpError(400, "هذا الحساب موقوف", "This account is disabled");
     res.json(await invite(user.id, target));
   }));
 
@@ -384,10 +446,10 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
   // They will scan a new QR code at their next sign-in.
   app.post(`${R}/users/:id/reset-mfa`, authenticate, handle(async (req, res) => {
     const user: SessionUser = req.user;
-    ensure(user.role === "ADMIN", "فقط مدير النظام يمكنه إعادة ضبط التحقق بخطوتين");
+    ensure(user.role === "ADMIN", "فقط مدير النظام يمكنه إعادة ضبط التحقق بخطوتين", "Only the main admin can reset two-step sign-in");
     const id = Number(req.params.id);
     const target = await prisma.user.findUnique({ where: { id } });
-    if (!target) throw new HttpError(404, "المستخدم غير موجود");
+    if (!target) throw new HttpError(404, "المستخدم غير موجود", "User not found");
     const updated = await prisma.user.update({
       where: { id }, data: { totpEnabled: false, totpSecret: null, totpLastStep: null, tokenVersion: { increment: 1 } }, select: userSelect,
     });
@@ -399,18 +461,18 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     const user: SessionUser = req.user;
     const id = Number(req.params.id);
     const target = await prisma.user.findUnique({ where: { id } });
-    if (!target) throw new HttpError(404, "المستخدم غير موجود");
-    ensure(user.role === "ADMIN" || target.createdById === user.id, "يمكنك تعديل المستخدمين الذين أنشأتهم فقط");
-    if (id === user.id && req.body?.isActive === false) throw new HttpError(400, "لا يمكنك إيقاف حسابك");
+    if (!target) throw new HttpError(404, "المستخدم غير موجود", "User not found");
+    ensure(user.role === "ADMIN" || target.createdById === user.id, "يمكنك تعديل المستخدمين الذين أنشأتهم فقط", "You can only edit users you created");
+    if (id === user.id && req.body?.isActive === false) throw new HttpError(400, "لا يمكنك إيقاف حسابك", "You cannot disable your own account");
 
     const data: any = {};
     const changes: Record<string, any> = {};
-    if (req.body?.name !== undefined) { data.name = text(req.body.name, "الاسم", true, 200); changes.name = data.name; }
+    if (req.body?.name !== undefined) { data.name = text(req.body.name, ["الاسم", "Name"], true, 200); changes.name = data.name; }
     if (req.body?.email !== undefined) {
-      data.email = text(req.body.email, "البريد الإلكتروني", true, 200)!.toLowerCase();
+      data.email = text(req.body.email, ["البريد الإلكتروني", "Email"], true, 200)!.toLowerCase();
       if (data.email !== target.email.toLowerCase()) {
         if (await prisma.user.findFirst({ where: { id: { not: id }, email: { equals: data.email, mode: "insensitive" } } })) {
-          throw new HttpError(409, "البريد الإلكتروني مستخدم من قبل");
+          throw new HttpError(409, "البريد الإلكتروني مستخدم من قبل", "This email is already in use");
         }
         // New email: the next Microsoft sign-in links the account again.
         data.microsoftId = null;
@@ -419,18 +481,29 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
       } else delete data.email;
     }
     if (req.body?.password && microsoftEnabled() && target.role !== "ADMIN") {
-      throw new HttpError(400, "هذا المستخدم يدخل بحساب Microsoft، لا يحتاج كلمة مرور");
+      throw new HttpError(400, "هذا المستخدم يدخل بحساب Microsoft، لا يحتاج كلمة مرور", "This user signs in with a Microsoft account and does not need a password");
     }
     if (req.body?.password) {
-      if (String(req.body.password).length < MIN_PASSWORD_LENGTH) throw new HttpError(400, `كلمة المرور ${MIN_PASSWORD_LENGTH} أحرف على الأقل`);
+      if (String(req.body.password).length < MIN_PASSWORD_LENGTH) throw new HttpError(400, `كلمة المرور ${MIN_PASSWORD_LENGTH} أحرف على الأقل`, `Password must be at least ${MIN_PASSWORD_LENGTH} characters`);
       data.password = await bcrypt.hash(String(req.body.password), 10);
       changes.password = "changed";
     }
     if (typeof req.body?.isActive === "boolean") { data.isActive = req.body.isActive; changes.isActive = data.isActive; }
-    // A new password or disabling the account ends the person's open sessions.
-    if (data.password || data.isActive === false) data.tokenVersion = { increment: 1 };
+    // Main admin only: role and code access (departments).
+    if (user.role === "ADMIN" && req.body?.role !== undefined) {
+      if (req.body.role !== "USER" && req.body.role !== "ADMIN") throw new HttpError(400, "دور غير صحيح", "Invalid role");
+      if (id === user.id && req.body.role !== "ADMIN") throw new HttpError(400, "لا يمكنك إزالة صلاحية المدير عن نفسك", "You cannot remove your own admin role");
+      if (req.body.role !== target.role) { data.role = req.body.role; changes.role = data.role; }
+    }
+    const departmentIds = user.role === "ADMIN" ? idList(req.body?.departmentIds) : undefined;
+    if (departmentIds) { data.departments = { set: departmentIds.map(d => ({ id: d })) }; changes.departments = departmentIds.length; }
+    const publishTGroupIds = user.role === "ADMIN" ? idList(req.body?.publishTGroupIds) : undefined;
+    if (publishTGroupIds) { data.publishTGroups = { set: publishTGroupIds.map(d => ({ id: d })) }; changes.publishT = publishTGroupIds.length; }
+    // A new password, a role change or disabling the account ends the person's open sessions.
+    if (data.password || data.isActive === false || changes.role) data.tokenVersion = { increment: 1 };
 
     const updated = await prisma.user.update({ where: { id }, data, select: userSelect });
+    if (user.role === "ADMIN") await setGrants(user.id, updated, req.body?.grants);
     const action = changes.isActive === false ? "USER_DISABLE" : changes.isActive === true ? "USER_ENABLE" : "USER_UPDATE";
     await log(user.id, action, "user", id, target.createdById ?? user.id, { email: updated.email, ...changes });
     res.json(updated);
@@ -450,21 +523,21 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     const data: Record<string, any> = {};
     const has = (k: string) => !partial || body?.[k] !== undefined;
     if (has("mailType")) {
-      if (body?.mailType !== "INCOMING" && body?.mailType !== "OUTGOING") throw new HttpError(400, "اختر نوع البريد: وارد أو صادر");
+      if (body?.mailType !== "INCOMING" && body?.mailType !== "OUTGOING") throw new HttpError(400, "اختر نوع البريد: وارد أو صادر", "Choose the mail type: incoming or outgoing");
       data.mailType = body.mailType as MailType;
     }
-    if (has("party")) data.party = text(body?.party, "الجهة", true, 300);
-    if (has("referenceNumber")) data.referenceNumber = text(body?.referenceNumber, "الرقم الإشاري", true, 100);
-    if (has("subject")) data.subject = text(body?.subject, "الموضوع", true, 2000);
-    if (has("notes")) data.notes = text(body?.notes, "ملاحظات", false, 5000);
+    if (has("party")) data.party = text(body?.party, ["الجهة", "Party"], true, 300);
+    if (has("referenceNumber")) data.referenceNumber = text(body?.referenceNumber, ["الرقم الإشاري", "Reference no."], true, 100);
+    if (has("subject")) data.subject = text(body?.subject, ["الموضوع", "Subject"], true, 2000);
+    if (has("notes")) data.notes = text(body?.notes, ["ملاحظات", "Notes"], false, 5000);
     if (has("letterDate")) {
       const d = new Date(String(body?.letterDate || ""));
-      if (!body?.letterDate || isNaN(d.getTime())) throw new HttpError(400, "الحقل مطلوب: تاريخ الرسالة");
+      if (!body?.letterDate || isNaN(d.getTime())) throw new HttpError(400, "الحقل مطلوب: تاريخ الرسالة", "Required field: Letter date");
       data.letterDate = d;
     }
-    if (has("recipientName")) data.recipientName = text(body?.recipientName, "اسم المستلم", false, 300);
-    if (has("documentInfo")) data.documentInfo = text(body?.documentInfo, "الوثيقة", false, 500);
-    if (has("fileName")) data.fileName = text(body?.fileName, "اسم الملف", true, 300);
+    if (has("recipientName")) data.recipientName = text(body?.recipientName, ["اسم المستلم", "Recipient name"], false, 300);
+    if (has("documentInfo")) data.documentInfo = text(body?.documentInfo, ["الوثيقة", "Document"], false, 500);
+    if (has("fileName")) data.fileName = text(body?.fileName, ["اسم الملف", "File name"], true, 300);
     return data;
   };
 
@@ -476,12 +549,19 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
         ...(exceptId ? { NOT: { id: exceptId } } : {}),
       },
     });
-    if (dup) throw new HttpError(409, `الرقم الإشاري "${ref}" مستخدم في سجل آخر`);
+    if (dup) throw new HttpError(409, `الرقم الإشاري "${ref}" مستخدم في سجل آخر`, `Reference no. "${ref}" is already used in another record`);
+  };
+
+  // A generated code is "used" once a live record carries it as its reference number.
+  // Keep Document.archiveRecordId pointing at that record (or nothing).
+  const linkCode = async (recordId: number, ref: string | null) => {
+    await prisma.document.updateMany({ where: { archiveRecordId: recordId }, data: { archiveRecordId: null } });
+    if (ref) await prisma.document.updateMany({ where: { code: { equals: ref, mode: "insensitive" } }, data: { archiveRecordId: recordId } });
   };
 
   const loadRecord = async (id: number) => {
     const rec = await prisma.archiveRecord.findFirst({ where: { id, deletedAt: null }, include: recordInclude });
-    if (!rec) throw new HttpError(404, "السجل غير موجود");
+    if (!rec) throw new HttpError(404, "السجل غير موجود", "Record not found");
     return rec;
   };
 
@@ -783,10 +863,10 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     const folderId = Number(req.body?.folderId);
     const acc = await accessFor(user);
     const folder = acc.byId.get(folderId);
-    if (!folder) throw new HttpError(400, "اختر المجلد");
-    ensure(acc.perms(folderId).add, "ليس لديك صلاحية الإضافة في هذا المجلد");
+    if (!folder) throw new HttpError(400, "اختر المجلد", "Choose a folder");
+    ensure(acc.perms(folderId).add, "ليس لديك صلاحية الإضافة في هذا المجلد", "You don't have permission to add to this folder");
     const data = parseRecord(req.body, false);
-    if (files.length === 0) throw new HttpError(400, "أرفق ملفا واحدا على الأقل");
+    if (files.length === 0) throw new HttpError(400, "أرفق ملفا واحدا على الأقل", "Attach at least one file");
     await ensureUniqueReference(data.referenceNumber);
 
     const rec = await prisma.archiveRecord.create({
@@ -802,6 +882,7 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
       },
       include: recordInclude,
     });
+    await linkCode(rec.id, rec.referenceNumber);
     indexer.indexNewFiles();
     await log(user.id, "RECORD_CREATE", "record", rec.id, folder.ownerId, {
       referenceNumber: rec.referenceNumber, subject: rec.subject, folder: folder.name, files: rec.files.map(f => f.originalName),
@@ -813,15 +894,15 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     const user: SessionUser = req.user;
     const rec = await loadRecord(Number(req.params.id));
     const acc = await accessFor(user);
-    ensure(acc.perms(rec.folderId).edit, "ليس لديك صلاحية التعديل");
+    ensure(acc.perms(rec.folderId).edit, "ليس لديك صلاحية التعديل", "You don't have permission to edit");
     const data = parseRecord(req.body, true);
 
     // Moving to another folder needs "add" there.
     if (req.body?.folderId !== undefined && Number(req.body.folderId) !== rec.folderId) {
       const target = Number(req.body.folderId);
-      if (!acc.byId.get(target)) throw new HttpError(400, "المجلد غير موجود");
-      ensure(acc.perms(target).add, "ليس لديك صلاحية الإضافة في المجلد الجديد");
-      ensure(acc.byId.get(target)!.ownerId === acc.byId.get(rec.folderId)!.ownerId, "لا يمكن النقل إلى أرشيف مالك آخر");
+      if (!acc.byId.get(target)) throw new HttpError(400, "المجلد غير موجود", "Folder not found");
+      ensure(acc.perms(target).add, "ليس لديك صلاحية الإضافة في المجلد الجديد", "You don't have permission to add to the new folder");
+      ensure(acc.byId.get(target)!.ownerId === acc.byId.get(rec.folderId)!.ownerId, "لا يمكن النقل إلى أرشيف مالك آخر", "Cannot move to another owner's archive");
       data.folderId = target;
     }
     if (data.referenceNumber) await ensureUniqueReference(data.referenceNumber, rec.id);
@@ -840,6 +921,7 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     const updated = await prisma.archiveRecord.update({
       where: { id: rec.id }, data: { ...data, updatedById: user.id }, include: recordInclude,
     });
+    if (changes.referenceNumber) await linkCode(rec.id, updated.referenceNumber);
     await log(user.id, "RECORD_UPDATE", "record", rec.id, acc.byId.get(rec.folderId)!.ownerId, {
       referenceNumber: updated.referenceNumber, changes,
     });
@@ -850,9 +932,10 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     const user: SessionUser = req.user;
     const rec = await loadRecord(Number(req.params.id));
     const acc = await accessFor(user);
-    ensure(acc.perms(rec.folderId).delete, "ليس لديك صلاحية الحذف");
+    ensure(acc.perms(rec.folderId).delete, "ليس لديك صلاحية الحذف", "You don't have permission to delete");
     // Soft delete: the record and its files stay in the database and on disk.
     await prisma.archiveRecord.update({ where: { id: rec.id }, data: { deletedAt: new Date(), deletedById: user.id } });
+    await linkCode(rec.id, null); // its code can be used again
     await log(user.id, "RECORD_DELETE", "record", rec.id, acc.byId.get(rec.folderId)!.ownerId, {
       referenceNumber: rec.referenceNumber, subject: rec.subject,
     });
@@ -865,8 +948,8 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     const files = (req.files as Express.Multer.File[]) || [];
     const rec = await loadRecord(Number(req.params.id));
     const acc = await accessFor(user);
-    ensure(acc.perms(rec.folderId).edit, "ليس لديك صلاحية التعديل");
-    if (!files.length) throw new HttpError(400, "اختر ملفا");
+    ensure(acc.perms(rec.folderId).edit, "ليس لديك صلاحية التعديل", "You don't have permission to edit");
+    if (!files.length) throw new HttpError(400, "اختر ملفا", "Choose a file");
     await prisma.archiveFile.createMany({
       data: files.map(f => ({
         recordId: rec.id, originalName: fixFileName(f.originalname), storedName: storedNameOf(f), mimeType: f.mimetype, size: f.size, uploadedById: user.id,
@@ -881,7 +964,7 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
 
   const loadFile = async (id: number) => {
     const file = await prisma.archiveFile.findFirst({ where: { id, deletedAt: null }, include: { record: true } });
-    if (!file || file.record.deletedAt) throw new HttpError(404, "الملف غير موجود");
+    if (!file || file.record.deletedAt) throw new HttpError(404, "الملف غير موجود", "File not found");
     return file;
   };
 
@@ -889,9 +972,9 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     const user: SessionUser = req.user;
     const file = await loadFile(Number(req.params.id));
     const acc = await accessFor(user);
-    ensure(acc.perms(file.record.folderId).edit, "ليس لديك صلاحية التعديل");
+    ensure(acc.perms(file.record.folderId).edit, "ليس لديك صلاحية التعديل", "You don't have permission to edit");
     const remaining = await prisma.archiveFile.count({ where: { recordId: file.recordId, deletedAt: null } });
-    if (remaining <= 1) throw new HttpError(400, "يجب أن يبقى ملف واحد على الأقل في السجل");
+    if (remaining <= 1) throw new HttpError(400, "يجب أن يبقى ملف واحد على الأقل في السجل", "A record must keep at least one file");
     await prisma.archiveFile.update({ where: { id: file.id }, data: { deletedAt: new Date() } });
     await log(user.id, "FILE_DELETE", "record", file.recordId, acc.byId.get(file.record.folderId)!.ownerId, {
       referenceNumber: file.record.referenceNumber, file: file.originalName,
@@ -906,7 +989,7 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     ensure(acc.perms(file.record.folderId).view);
 
     const full = path.resolve(UPLOAD_ROOT, file.storedName);
-    if (!full.startsWith(UPLOAD_ROOT + path.sep) || !fs.existsSync(full)) throw new HttpError(404, "الملف غير موجود على الخادم");
+    if (!full.startsWith(UPLOAD_ROOT + path.sep) || !fs.existsSync(full)) throw new HttpError(404, "الملف غير موجود على الخادم", "File not found on the server");
 
     const download = req.query.download === "1";
     await log(user.id, download ? "FILE_DOWNLOAD" : "FILE_VIEW", "record", file.recordId, acc.byId.get(file.record.folderId)!.ownerId, {
@@ -926,7 +1009,7 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     const user: SessionUser = req.user;
     const where: Prisma.ArchiveLogWhereInput = {};
     if (user.role !== "ADMIN") {
-      ensure(await isOwnerOfAnything(user.id), "سجل العمليات متاح لمالك المجلد ومدير النظام فقط");
+      ensure(await isOwnerOfAnything(user.id), "سجل العمليات متاح لمالك المجلد ومدير النظام فقط", "The activity log is only for folder owners and the main admin");
       where.ownerId = user.id;
     }
     if (typeof req.query.action === "string" && req.query.action) where.action = req.query.action;
@@ -946,6 +1029,201 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
       }),
     ]);
     res.json({ total, page, pageSize: take, items });
+  }));
+
+  // ---------- letters: Word templates per document type, and "archive this code" ----------
+  // The template is a .docx with {{tags}}: type_name, date, code, to_en/to_ar, subject_en/subject_ar, cc_en/cc_ar,
+  // body_en/body_ar (one paragraph per line, inside {{#body_en}} ... {{/body_en}}), name_en/name_ar, title_en/title_ar.
+  const DEFAULT_TEMPLATE = path.resolve(__dirname, "..", "templates", "letter.docx");
+  const TEMPLATE_DIR = path.join(UPLOAD_ROOT, "templates");
+  const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  const templateUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
+
+  const makeDoc = (buf: Buffer) => new Docxtemplater(new PizZip(buf), {
+    paragraphLoop: true, linebreaks: true, delimiters: { start: "{{", end: "}}" }, nullGetter: () => "",
+  });
+
+  const canCodeUser = async (user: SessionUser) =>
+    user.role === "ADMIN" || (await prisma.department.count({ where: { users: { some: { id: user.id } } } })) > 0;
+
+  // Codes this person generated (all codes for the main admin) that no live record uses yet,
+  // for "use a generated code" in the new-record form.
+  app.get(`${R}/unused-codes`, authenticate, handle(async (req, res) => {
+    const user: SessionUser = req.user;
+    if (!(await canCodeUser(user))) return res.json([]);
+    const docs = await prisma.document.findMany({
+      where: user.role === "ADMIN" ? {} : { creatorId: user.id },
+      select: { id: true, code: true, title: true, createdAt: true, documentType: { select: { name: true } } },
+      orderBy: { createdAt: "desc" },
+    });
+    if (!docs.length) return res.json([]);
+    const used = await prisma.archiveRecord.findMany({
+      where: { deletedAt: null, referenceNumber: { in: docs.map(d => d.code), mode: "insensitive" } },
+      select: { referenceNumber: true },
+    });
+    const taken = new Set(used.map(r => r.referenceNumber.toLowerCase()));
+    res.json(docs.filter(d => !taken.has(d.code.toLowerCase())));
+  }));
+
+  // Is this reference number already on a live record? (the form warns before saving)
+  app.get(`${R}/reference-check`, authenticate, handle(async (req, res) => {
+    const ref = String(req.query.ref || "").trim();
+    const exceptId = Number(req.query.exceptId) || undefined;
+    if (!ref) return res.json({ used: false });
+    const dup = await prisma.archiveRecord.findFirst({
+      where: { deletedAt: null, referenceNumber: { equals: ref, mode: "insensitive" }, ...(exceptId ? { NOT: { id: exceptId } } : {}) },
+      select: { id: true },
+    });
+    res.json({ used: !!dup });
+  }));
+
+  const templateFor = async (documentTypeId: number) => {
+    const type = await prisma.documentType.findUnique({ where: { id: documentTypeId } });
+    const custom = type?.templateFile ? path.resolve(TEMPLATE_DIR, type.templateFile) : null;
+    return { type, file: custom && fs.existsSync(custom) ? custom : DEFAULT_TEMPLATE, custom: !!(custom && fs.existsSync(custom)) };
+  };
+
+  const sendDocx = (res: any, buf: Buffer, name: string) => {
+    res.setHeader("Content-Type", DOCX_MIME);
+    res.setHeader("Content-Disposition", `attachment; filename="letter.docx"; filename*=UTF-8''${encodeURIComponent(name)}`);
+    res.send(buf);
+  };
+
+  // Main admin: download / replace / reset the template of a document type.
+  app.get(`${R}/document-types/:id/template`, authenticate, handle(async (req, res) => {
+    const user: SessionUser = req.user;
+    ensure(await canCodeUser(user));
+    const { type, file, custom } = await templateFor(Number(req.params.id));
+    if (!type) throw new HttpError(404, "نوع المستند غير موجود", "Document type not found");
+    sendDocx(res, fs.readFileSync(file), custom && type.templateName ? type.templateName : `${type.code}-template.docx`);
+  }));
+
+  app.put(`${R}/document-types/:id/template`, authenticate, (req, res, next) => {
+    templateUpload.single("file")(req, res, (err: any) => err
+      ? res.status(400).json({ error: say(req, "الملف أكبر من 10 ميغابايت أو غير صالح", "The file is larger than 10 MB or invalid") })
+      : next());
+  }, handle(async (req, res) => {
+    const user: SessionUser = req.user;
+    ensure(user.role === "ADMIN", "فقط مدير النظام يمكنه تغيير القوالب", "Only the main admin can change templates");
+    const type = await prisma.documentType.findUnique({ where: { id: Number(req.params.id) } });
+    if (!type) throw new HttpError(404, "نوع المستند غير موجود", "Document type not found");
+    const file = req.file as Express.Multer.File | undefined;
+    if (!file || path.extname(fixFileName(file.originalname)).toLowerCase() !== ".docx") {
+      throw new HttpError(400, "اختر ملف Word بصيغة ‎.docx", "Choose a Word file (.docx)");
+    }
+    // The template must open and its {{tags}} must be well formed.
+    try { makeDoc(file.buffer); } catch {
+      throw new HttpError(400, "القالب غير صالح: تحقق من الوسوم {{...}} في الملف", "The template is not valid: check the {{...}} tags in the file");
+    }
+    fs.mkdirSync(TEMPLATE_DIR, { recursive: true });
+    const stored = `type-${type.id}-${crypto.randomBytes(6).toString("hex")}.docx`;
+    fs.writeFileSync(path.join(TEMPLATE_DIR, stored), file.buffer);
+    if (type.templateFile) fs.promises.unlink(path.join(TEMPLATE_DIR, type.templateFile)).catch(() => {});
+    const name = fixFileName(file.originalname);
+    await prisma.documentType.update({ where: { id: type.id }, data: { templateFile: stored, templateName: name } });
+    await log(user.id, "TEMPLATE_SET", "documentType", type.id, null, { type: type.name, file: name });
+    res.json({ success: true, templateName: name });
+  }));
+
+  app.delete(`${R}/document-types/:id/template`, authenticate, handle(async (req, res) => {
+    const user: SessionUser = req.user;
+    ensure(user.role === "ADMIN", "فقط مدير النظام يمكنه تغيير القوالب", "Only the main admin can change templates");
+    const type = await prisma.documentType.findUnique({ where: { id: Number(req.params.id) } });
+    if (!type) throw new HttpError(404, "نوع المستند غير موجود", "Document type not found");
+    if (type.templateFile) fs.promises.unlink(path.join(TEMPLATE_DIR, type.templateFile)).catch(() => {});
+    await prisma.documentType.update({ where: { id: type.id }, data: { templateFile: null, templateName: null } });
+    await log(user.id, "TEMPLATE_RESET", "documentType", type.id, null, { type: type.name });
+    res.json({ success: true });
+  }));
+
+  // Builds the filled Word letter for one generated code.
+  const buildLetter = async (user: SessionUser, documentId: number, body: any) => {
+    ensure(await canCodeUser(user), "ليس لديك صلاحية إنشاء الرموز", "You can't generate codes");
+    const doc = await prisma.document.findUnique({ where: { id: documentId }, include: { documentType: true } });
+    if (!doc) throw new HttpError(404, "المستند غير موجود", "Document not found");
+    ensure(user.role === "ADMIN" || doc.creatorId === user.id, "يمكنك أرشفة الرموز التي أنشأتها فقط", "You can only archive codes you generated");
+    const val = (k: string, max = 300) => text(body?.[k], [k, k], false, max) || "";
+    const date = new Date(String(body?.date || ""));
+    if (!body?.date || isNaN(date.getTime())) throw new HttpError(400, "الحقل مطلوب: التاريخ", "Required field: Date");
+    const lines = (k: string) => (text(body?.[k], [k, k], false, 20000) || "").split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+    const f = {
+      to_en: val("to_en"), to_ar: val("to_ar"), subject_en: val("subject_en", 1000), subject_ar: val("subject_ar", 1000),
+      cc_en: val("cc_en", 500), cc_ar: val("cc_ar", 500), name_en: val("name_en"), name_ar: val("name_ar"),
+      title_en: val("title_en"), title_ar: val("title_ar"),
+    };
+    if (!f.to_en && !f.to_ar) throw new HttpError(400, "الحقل مطلوب: إلى", "Required field: To");
+    const bodyEn = lines("body_en"), bodyAr = lines("body_ar");
+    if (!bodyEn.length && !bodyAr.length) throw new HttpError(400, "اكتب نص الرسالة", "Write the message");
+    const dd = (n: number) => String(n).padStart(2, "0");
+    const dateText = `${dd(date.getDate())}/${dd(date.getMonth() + 1)}/${date.getFullYear()}`;
+    const { file } = await templateFor(doc.documentTypeId);
+    let out: Buffer;
+    try {
+      const d = makeDoc(fs.readFileSync(file));
+      d.render({ ...f, type_name: doc.documentType.name, date: dateText, code: doc.code, body_en: bodyEn, body_ar: bodyAr });
+      out = d.getZip().generate({ type: "nodebuffer", compression: "DEFLATE" });
+    } catch {
+      throw new HttpError(500, "تعذر تعبئة قالب Word لهذا النوع", "Could not fill the Word template for this type");
+    }
+    return { doc, out, date, f };
+  };
+
+  // Download the filled letter without archiving (to check it in Word first).
+  app.post(`${R}/documents/:id/letter`, authenticate, handle(async (req, res) => {
+    const { doc, out } = await buildLetter(req.user, Number(req.params.id), req.body);
+    sendDocx(res, out, `${doc.code}.docx`);
+  }));
+
+  // Archive a generated code: fill the template and save it as an outgoing record in the chosen folder.
+  app.post(`${R}/documents/:id/archive`, authenticate, handle(async (req, res) => {
+    const user: SessionUser = req.user;
+    const folderId = Number(req.body?.folderId);
+    const acc = await accessFor(user);
+    const folder = acc.byId.get(folderId);
+    if (!folder) throw new HttpError(400, "اختر المجلد", "Choose a folder");
+    ensure(acc.perms(folderId).add, "ليس لديك صلاحية الإضافة في هذا المجلد", "You don't have permission to add to this folder");
+    const { doc, out, date, f } = await buildLetter(user, Number(req.params.id), req.body);
+    if (doc.archiveRecordId) {
+      const existing = await prisma.archiveRecord.findFirst({ where: { id: doc.archiveRecordId, deletedAt: null } });
+      if (existing) throw new HttpError(409, "هذا الرمز مؤرشف من قبل", "This code is already archived");
+    }
+    await ensureUniqueReference(doc.code);
+
+    const now = new Date();
+    const sub = path.join(String(now.getFullYear()), String(now.getMonth() + 1).padStart(2, "0"));
+    fs.mkdirSync(path.join(UPLOAD_ROOT, sub), { recursive: true });
+    const storedName = path.join(sub, crypto.randomBytes(16).toString("hex") + ".docx").split(path.sep).join("/");
+    fs.writeFileSync(path.join(UPLOAD_ROOT, storedName), out);
+    try {
+      const rec = await prisma.$transaction(async tx => {
+        const r = await tx.archiveRecord.create({
+          data: {
+            mailType: "OUTGOING",
+            party: f.to_ar || f.to_en,
+            referenceNumber: doc.code,
+            subject: f.subject_ar || f.subject_en || doc.title,
+            letterDate: date,
+            documentInfo: doc.documentType.name,
+            fileName: `${doc.code}.docx`,
+            notes: [f.cc_ar, f.cc_en].filter(Boolean).length ? `نسخة إلى / CC: ${[f.cc_ar, f.cc_en].filter(Boolean).join(" — ")}` : null,
+            folderId,
+            createdById: user.id,
+            files: { create: [{ originalName: `${doc.code}.docx`, storedName, mimeType: DOCX_MIME, size: out.length, uploadedById: user.id }] },
+          },
+          include: recordInclude,
+        });
+        await tx.document.update({ where: { id: doc.id }, data: { archiveRecordId: r.id } });
+        return r;
+      });
+      indexer.indexNewFiles();
+      await log(user.id, "RECORD_CREATE", "record", rec.id, folder.ownerId, {
+        referenceNumber: rec.referenceNumber, subject: rec.subject, folder: folder.name, files: [`${doc.code}.docx`], from: "code",
+      });
+      res.json(rec);
+    } catch (e) {
+      fs.promises.unlink(path.join(UPLOAD_ROOT, storedName)).catch(() => {});
+      throw e;
+    }
   }));
 
   return { log };

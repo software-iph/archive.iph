@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { MAIL_TYPE_LABEL, formatDate, formatDateTime, formatSize, personName, type ArchiveRecord } from './archiveApi';
+import { t, dir } from '../../i18n';
 
 // The record printed as the archive paper form (A4). Rendered outside the app,
 // shown only when printing (see .print-sheet in index.css).
@@ -16,46 +17,46 @@ const PrintRecord = ({ record, onDone }: { record: ArchiveRecord; onDone: () => 
     const after = () => onDone();
     window.addEventListener('afterprint', after);
     // Let the sheet render (and the logo load) before opening the print dialog.
-    const t = setTimeout(() => window.print(), 150);
-    return () => { clearTimeout(t); window.removeEventListener('afterprint', after); };
+    const timer = setTimeout(() => window.print(), 150);
+    return () => { clearTimeout(timer); window.removeEventListener('afterprint', after); };
   }, [onDone]);
 
   const me = JSON.parse(localStorage.getItem('user') || '{}');
 
   return createPortal(
-    <div className="print-sheet" dir="rtl">
+    <div className="print-sheet" dir={dir}>
       <header className="print-head">
         <img src="/logo.png" alt="IPH" className="print-logo" />
         <div className="print-title">
-          <div className="print-kicker">السجل الرسمي</div>
-          <h1>أرشيف البريد</h1>
-          <div className="print-sub">نموذج أرشفة بريد</div>
+          <div className="print-kicker">{t('السجل الرسمي', 'Official register')}</div>
+          <h1>{t('أرشيف البريد', 'Mail archive')}</h1>
+          <div className="print-sub">{t('نموذج أرشفة بريد', 'Mail archiving form')}</div>
         </div>
         <div className="print-type">
-          <span className={`print-box ${record.mailType === 'INCOMING' ? 'on' : ''}`}>وارد</span>
-          <span className={`print-box ${record.mailType === 'OUTGOING' ? 'on' : ''}`}>صادر</span>
+          <span className={`print-box ${record.mailType === 'INCOMING' ? 'on' : ''}`}>{t('وارد', 'Incoming')}</span>
+          <span className={`print-box ${record.mailType === 'OUTGOING' ? 'on' : ''}`}>{t('صادر', 'Outgoing')}</span>
         </div>
       </header>
 
       <div className="print-meta">
-        <span>المجلد: <b>{record.folder.name}</b></span>
-        <span>التاريخ: <b>{formatDate(record.createdAt)}</b></span>
+        <span>{t('المجلد:', 'Folder:')} <b>{record.folder.name}</b></span>
+        <span>{t('التاريخ:', 'Date:')} <b>{formatDate(record.createdAt)}</b></span>
       </div>
 
       <section className="print-grid">
-        <Row label="نوع البريد" value={MAIL_TYPE_LABEL[record.mailType]} />
-        <Row label="تاريخ الرسالة" value={formatDate(record.letterDate)} />
-        <Row label="الجهة" value={record.party} />
-        <Row label="الرقم الإشاري" value={record.referenceNumber} />
-        <Row label="الموضوع" value={record.subject} wide />
-        <Row label="اسم المستلم" value={record.recipientName} />
-        <Row label="الوثيقة" value={record.documentInfo} />
-        <Row label="اسم الملف" value={record.fileName} wide />
-        <Row label="ملاحظات" value={record.notes} wide />
+        <Row label={t('نوع البريد', 'Mail type')} value={MAIL_TYPE_LABEL[record.mailType]} />
+        <Row label={t('تاريخ الرسالة', 'Letter date')} value={formatDate(record.letterDate)} />
+        <Row label={t('الجهة', 'Party')} value={record.party} />
+        <Row label={t('الرقم الإشاري', 'Reference no.')} value={record.referenceNumber} />
+        <Row label={t('الموضوع', 'Subject')} value={record.subject} wide />
+        <Row label={t('اسم المستلم', 'Recipient')} value={record.recipientName} />
+        <Row label={t('الوثيقة', 'Document')} value={record.documentInfo} />
+        <Row label={t('اسم الملف', 'File name')} value={record.fileName} wide />
+        <Row label={t('ملاحظات', 'Notes')} value={record.notes} wide />
       </section>
 
       <section className="print-files">
-        <div className="print-label">الملفات المرفقة ({record.files.length})</div>
+        <div className="print-label">{t(`الملفات المرفقة (${record.files.length})`, `Attached files (${record.files.length})`)}</div>
         <ol>
           {record.files.map(f => (
             <li key={f.id}><span dir="auto">{f.originalName}</span> <small>({formatSize(f.size)})</small></li>
@@ -64,15 +65,15 @@ const PrintRecord = ({ record, onDone }: { record: ArchiveRecord; onDone: () => 
       </section>
 
       <section className="print-sign">
-        <div><div className="print-label">أرشفه</div><div className="print-line">{personName(record.createdBy)}</div></div>
-        <div><div className="print-label">التوقيع</div><div className="print-line" /></div>
-        <div><div className="print-label">الختم</div><div className="print-line" /></div>
+        <div><div className="print-label">{t('أرشفه', 'Archived by')}</div><div className="print-line">{personName(record.createdBy)}</div></div>
+        <div><div className="print-label">{t('التوقيع', 'Signature')}</div><div className="print-line" /></div>
+        <div><div className="print-label">{t('الختم', 'Stamp')}</div><div className="print-line" /></div>
       </section>
 
       <footer className="print-foot">
-        <span>طبع بواسطة: {me?.name || me?.email || '—'}</span>
-        <span>تاريخ الطباعة: {formatDateTime(new Date().toISOString())}</span>
-        <span>رقم السجل: {record.id}</span>
+        <span>{t('طبع بواسطة:', 'Printed by:')} {me?.name || me?.email || '—'}</span>
+        <span>{t('تاريخ الطباعة:', 'Printed on:')} {formatDateTime(new Date().toISOString())}</span>
+        <span>{t('رقم السجل:', 'Record no.:')} {record.id}</span>
       </footer>
     </div>,
     document.body,

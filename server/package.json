@@ -9,6 +9,7 @@
     "create-admin": "tsx scripts/create-admin.ts",
     "reset-mfa": "tsx scripts/reset-mfa.ts",
     "reset-password": "tsx scripts/reset-password.ts",
+    "import-coding": "tsx scripts/import-coding.ts",
     "db:push": "prisma db push"
   },
   "keywords": [],
@@ -19,6 +20,7 @@
     "@prisma/client": "^5.22.0",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",
+    "docxtemplater": "^3.71.3",
     "dotenv": "^17.4.2",
     "exceljs": "^4.4.0",
     "express": "^5.2.1",
@@ -26,6 +28,7 @@
     "mammoth": "^1.13.1",
     "multer": "^2.5.0",
     "pdf-parse": "^1.1.1",
+    "pizzip": "^3.3.0",
     "qrcode": "^1.5.4"
   },
   "devDependencies": {

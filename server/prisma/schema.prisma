@@ -7,7 +7,7 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// Board of Directors mail archive (أرشيف بريد مجلس الإدارة) — standalone system.
+// IPH system: Board of Directors mail archive (أرشيف بريد مجلس الإدارة) + document coding system (نظام الترميز).
 
 enum Role {
   USER
@@ -42,12 +42,19 @@ model User {
   deletedRecords    ArchiveRecord[]    @relation("RecordDeleter")
   uploadedFiles     ArchiveFile[]
   archiveLogs       ArchiveLog[]       @relation("LogActor")
+  // Coding system: departments the user may generate codes for (admins see everything).
+  // A user with no department and no admin role only uses the archive.
+  departments       Department[]
+  documents         Document[]
+  // T levels (TGroup) this user publishes directly; any other T goes to approval first.
+  publishTGroups    TGroup[]           @relation("UserPublishT")
+  codeRequests      CodeRequest[]      @relation("RequestBy")
+  decidedRequests   CodeRequest[]      @relation("RequestDecider")
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
 
   @@index([microsoftId])
 }
-
 
 enum MailType {
   INCOMING // وارد
@@ -153,4 +160,150 @@ model ArchiveLog {
 
   @@index([ownerId])
   @@index([createdAt])
+}
+
+// ---------------- CODING SYSTEM (نظام الترميز) ----------------
+
+model Company {
+  id        Int        @id @default(autoincrement())
+  name      String
+  shortcut  String     @unique
+  divisions Division[]
+  documents Document[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+}
+
+// Shown as "Additional" in the interface.
+model Division {
+  id            Int            @id @default(autoincrement())
+  name          String
+  shortcut      String
+  companyId     Int
+  company       Company        @relation(fields: [companyId], references: [id])
+  departments   Department[]
+  documents     Document[]
+  documentTypes DocumentType[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+}
+
+model Level {
+  id          Int          @id @default(autoincrement())
+  name        String       @unique
+  value       Int          @unique
+  departments Department[]
+  documents   Document[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+model TGroup {
+  id            Int            @id @default(autoincrement())
+  name          String         @unique
+  value         Int            @unique
+  documentTypes DocumentType[]
+  publishers    User[]         @relation("UserPublishT")
+  codeRequests  CodeRequest[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+}
+
+model DocumentType {
+  id           Int           @id @default(autoincrement())
+  name         String
+  code         String
+  tGroupId     Int
+  tGroup       TGroup        @relation(fields: [tGroupId], references: [id])
+  divisionId   Int?
+  division     Division?     @relation(fields: [divisionId], references: [id])
+  documents    Document[]
+  codeRequests CodeRequest[]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  // Word template filled when a code of this type is archived. Null = the built-in IPH letter.
+  templateFile String?
+  templateName String?
+}
+
+model Department {
+  id           Int           @id @default(autoincrement())
+  name         String
+  shortcut     String
+  divisionId   Int
+  division     Division      @relation(fields: [divisionId], references: [id])
+  levelId      Int
+  level        Level         @relation(fields: [levelId], references: [id])
+  users        User[]
+  documents    Document[]
+  codeRequests CodeRequest[]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+}
+
+model Document {
+  id              Int           @id @default(autoincrement())
+  code            String        @unique
+  title           String
+  levelId         Int
+  level           Level         @relation(fields: [levelId], references: [id])
+  companyId       Int
+  company         Company       @relation(fields: [companyId], references: [id])
+  documentTypeId  Int
+  documentType    DocumentType  @relation(fields: [documentTypeId], references: [id])
+  divisionId      Int
+  division        Division      @relation(fields: [divisionId], references: [id])
+  departmentId    Int
+  department      Department    @relation(fields: [departmentId], references: [id])
+  year            String
+  sequence        Int
+  versionMajor    Int           @default(1)
+  versionMinor    Int           @default(0)
+  creatorId       Int
+  creator         User          @relation(fields: [creatorId], references: [id])
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  // The archive record made from this code ("archive it" after generating), if any.
+  archiveRecordId Int?          @unique
+  request         CodeRequest?  @relation("RequestResult")
+  versionRequests CodeRequest[] @relation("RequestSource")
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+// A code (or a new version) asked for by someone who may not publish that T level.
+// The code is only generated when the request is approved. Today the main admin approves;
+// approvers per T level can be added later (see canApprove in codes.ts).
+model CodeRequest {
+  id               Int           @id @default(autoincrement())
+  kind             String // NEW | MAJOR | MINOR
+  title            String
+  note             String?
+  documentTypeId   Int
+  documentType     DocumentType  @relation(fields: [documentTypeId], references: [id])
+  tGroupId         Int
+  tGroup           TGroup        @relation(fields: [tGroupId], references: [id])
+  departmentId     Int
+  department       Department    @relation(fields: [departmentId], references: [id])
+  sourceDocumentId Int? // for a new version: the document it comes from
+  sourceDocument   Document?     @relation("RequestSource", fields: [sourceDocumentId], references: [id])
+  requestedById    Int
+  requestedBy      User          @relation("RequestBy", fields: [requestedById], references: [id])
+  status           RequestStatus @default(PENDING)
+  decidedById      Int?
+  decidedBy        User?         @relation("RequestDecider", fields: [decidedById], references: [id])
+  decidedAt        DateTime?
+  reason           String? // why it was rejected
+  documentId       Int?          @unique
+  document         Document?     @relation("RequestResult", fields: [documentId], references: [id])
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  @@index([status])
+  @@index([requestedById])
 }

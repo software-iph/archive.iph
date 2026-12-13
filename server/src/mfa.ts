@@ -6,6 +6,7 @@ import jwt from "jsonwebtoken";
 import QRCode from "qrcode";
 import type { Express } from "express";
 import type { PrismaClient } from "@prisma/client";
+import { say } from "./lang";
 
 const ISSUER = process.env.MFA_ISSUER || "IPH Archive";
 const STEP_SECONDS = 30;
@@ -127,8 +128,8 @@ export function registerMfa(
   // Step 2a (first time): create a key and show it as a QR code.
   app.post("/api/auth/mfa/setup", async (req, res) => {
     const user = await userFromMfaToken(req.body?.mfaToken);
-    if (!user) return res.status(401).json({ error: "انتهت المهلة، سجل الدخول مرة أخرى" });
-    if (user.totpEnabled) return res.status(400).json({ error: "التحقق بخطوتين مفعل من قبل" });
+    if (!user) return res.status(401).json({ error: say(req, "انتهت المهلة، سجل الدخول مرة أخرى", "Time ran out. Please sign in again") });
+    if (user.totpEnabled) return res.status(400).json({ error: say(req, "التحقق بخطوتين مفعل من قبل", "Two-step sign-in is already set up") });
 
     // Reuse a key that was created but not confirmed yet, so the QR code stays the same
     // if the page is reloaded or the request is sent twice.
@@ -149,19 +150,19 @@ export function registerMfa(
   // Step 2b: check the 6-digit code. Turns MFA on the first time, then signs in.
   app.post("/api/auth/mfa/verify", async (req, res) => {
     const user = await userFromMfaToken(req.body?.mfaToken);
-    if (!user) return res.status(401).json({ error: "انتهت المهلة، سجل الدخول مرة أخرى" });
-    if (!user.totpSecret) return res.status(400).json({ error: "لم يتم إعداد التطبيق بعد" });
+    if (!user) return res.status(401).json({ error: say(req, "انتهت المهلة، سجل الدخول مرة أخرى", "Time ran out. Please sign in again") });
+    if (!user.totpSecret) return res.status(400).json({ error: say(req, "لم يتم إعداد التطبيق بعد", "The authenticator app is not set up yet") });
 
     const lock = failed.get(user.id);
     if (lock && lock.until > Date.now()) {
-      return res.status(429).json({ error: `محاولات كثيرة خاطئة. حاول بعد ${LOCK_MINUTES} دقائق` });
+      return res.status(429).json({ error: say(req, `محاولات كثيرة خاطئة. حاول بعد ${LOCK_MINUTES} دقائق`, `Too many wrong attempts. Try again in ${LOCK_MINUTES} minutes`) });
     }
 
     let secret: Buffer;
     try {
       secret = base32Decode(decrypt(user.totpSecret, key));
     } catch {
-      return res.status(500).json({ error: "تعذر قراءة مفتاح التحقق. اطلب من المسؤول إعادة ضبطه" });
+      return res.status(500).json({ error: say(req, "تعذر قراءة مفتاح التحقق. اطلب من المسؤول إعادة ضبطه", "Could not read the authenticator key. Ask the admin to reset it") });
     }
     const code = String(req.body?.code || "").replace(/\s+/g, "");
     const step = checkCode(secret, code, user.totpLastStep);
@@ -171,7 +172,7 @@ export function registerMfa(
       failed.set(user.id, count >= MAX_FAILED
         ? { count: 0, until: Date.now() + LOCK_MINUTES * 60_000 }
         : { count, until: 0 });
-      return res.status(400).json({ error: "الرمز غير صحيح أو انتهت صلاحيته" });
+      return res.status(400).json({ error: say(req, "الرمز غير صحيح أو انتهت صلاحيته", "The authenticator code is wrong or has expired") });
     }
     failed.delete(user.id);
 

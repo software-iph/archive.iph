@@ -8,6 +8,7 @@ import {
   API, auth, ACCEPT_FILES, MAIL_TYPE_LABEL, downloadFile, errorText, fetchFileUrl, formatDate, formatDateTime, formatSize,
   isImage, isPdf, personName, dangerBtn, secondaryBtn, primaryBtn,
   type ArchiveFileInfo, type ArchiveRecord, stampClass } from './archiveApi';
+import { t } from '../../i18n';
 
 type Props = {
   record: ArchiveRecord;
@@ -37,13 +38,13 @@ const RecordView = ({ record, onClose, onEdit, onChanged }: Props) => {
     try {
       setPreview({ file, url: await fetchFileUrl(file.id) });
     } catch (err) {
-      setError(await errorText(err, 'تعذر فتح الملف'));
+      setError(await errorText(err, t('تعذر فتح الملف', 'Could not open the file')));
     }
   };
 
   const download = async (file: ArchiveFileInfo) => {
     setError('');
-    try { await downloadFile(file); } catch (err) { setError(await errorText(err, 'تعذر تنزيل الملف')); }
+    try { await downloadFile(file); } catch (err) { setError(await errorText(err, t('تعذر تنزيل الملف', 'Could not download the file'))); }
   };
 
   const uploadMore = async (list: FileList | null) => {
@@ -56,7 +57,7 @@ const RecordView = ({ record, onClose, onEdit, onChanged }: Props) => {
       const res = await axios.post(`${API}/records/${record.id}/files`, data, auth());
       onChanged({ ...res.data, perms: record.perms });
     } catch (err) {
-      setError(await errorText(err, 'تعذر رفع الملفات'));
+      setError(await errorText(err, t('تعذر رفع الملفات', 'Could not upload the files')));
     } finally {
       setBusy(false);
       if (fileInput.current) fileInput.current.value = '';
@@ -68,25 +69,25 @@ const RecordView = ({ record, onClose, onEdit, onChanged }: Props) => {
   const stopPrinting = useCallback(() => setPrinting(false), []);
 
   const removeFile = async (file: ArchiveFileInfo) => {
-    if (!window.confirm(`حذف الملف "${file.originalName}"؟`)) return;
+    if (!window.confirm(t(`حذف الملف "${file.originalName}"؟`, `Delete the file "${file.originalName}"?`))) return;
     setError('');
     try {
       await axios.delete(`${API}/files/${file.id}`, auth());
       if (preview?.file.id === file.id) setPreview(null);
       onChanged({ ...record, files: record.files.filter(f => f.id !== file.id) });
     } catch (err) {
-      setError(await errorText(err, 'تعذر حذف الملف'));
+      setError(await errorText(err, t('تعذر حذف الملف', 'Could not delete the file')));
     }
   };
 
   const removeRecord = async () => {
-    if (!window.confirm(`حذف السجل "${record.referenceNumber}"؟ سيبقى محفوظا في سجل العمليات.`)) return;
+    if (!window.confirm(t(`حذف السجل "${record.referenceNumber}"؟ سيبقى محفوظا في سجل العمليات.`, `Delete the record "${record.referenceNumber}"? It will stay in the activity log.`))) return;
     setError('');
     try {
       await axios.delete(`${API}/records/${record.id}`, auth());
       onChanged(null);
     } catch (err) {
-      setError(await errorText(err, 'تعذر حذف السجل'));
+      setError(await errorText(err, t('تعذر حذف السجل', 'Could not delete the record')));
     }
   };
 
@@ -98,37 +99,37 @@ const RecordView = ({ record, onClose, onEdit, onChanged }: Props) => {
           <span className={stampClass(record.mailType)}>
             {MAIL_TYPE_LABEL[record.mailType]}
           </span>
-          <span className="text-xs text-slate-500">المجلد: {record.folder.name}</span>
+          <span className="text-xs text-slate-500">{t('المجلد:', 'Folder:')} {record.folder.name}</span>
           <div className="flex-1" />
           <div className="w-full sm:w-auto grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
-            <button className={`${secondaryBtn} col-span-2`} onClick={() => setPrinting(true)}><Printer className="w-4 h-4" aria-hidden="true" /> طباعة النموذج</button>
-            {p.edit && <button className={`${secondaryBtn} ${p.delete ? '' : 'col-span-2'}`} onClick={onEdit}><Pencil className="w-4 h-4" /> تعديل</button>}
-            {p.delete && <button className={`${dangerBtn} ${p.edit ? '' : 'col-span-2'}`} onClick={removeRecord}><Trash2 className="w-4 h-4" /> حذف</button>}
+            <button className={`${secondaryBtn} col-span-2`} onClick={() => setPrinting(true)}><Printer className="w-4 h-4" aria-hidden="true" /> {t('طباعة النموذج', 'Print form')}</button>
+            {p.edit && <button className={`${secondaryBtn} ${p.delete ? '' : 'col-span-2'}`} onClick={onEdit}><Pencil className="w-4 h-4" /> {t('تعديل', 'Edit')}</button>}
+            {p.delete && <button className={`${dangerBtn} ${p.edit ? '' : 'col-span-2'}`} onClick={removeRecord}><Trash2 className="w-4 h-4" /> {t('حذف', 'Delete')}</button>}
           </div>
         </div>
 
         <dl className="grid grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-3 sm:gap-4 bg-slate-50 border border-slate-200 rounded-xl p-3.5 sm:p-4">
-          <Field label="الجهة" value={record.party} />
-          <Field label="الرقم الإشاري" value={record.referenceNumber} />
-          <Field label="تاريخ الرسالة" value={formatDate(record.letterDate)} />
-          <div className="col-span-2 md:col-span-3"><Field label="الموضوع" value={record.subject} /></div>
-          <Field label="اسم المستلم" value={record.recipientName} />
-          <Field label="الوثيقة" value={record.documentInfo} />
-          <Field label="اسم الملف" value={record.fileName} />
-          <div className="col-span-2 md:col-span-3"><Field label="ملاحظات" value={record.notes} /></div>
-          <Field label="التاريخ (تاريخ الأرشفة)" value={formatDateTime(record.createdAt)} />
-          <Field label="أضافه" value={personName(record.createdBy)} />
-          <div className="col-span-2 md:col-span-1"><Field label="آخر تعديل" value={record.updatedBy ? `${personName(record.updatedBy)} — ${formatDateTime(record.updatedAt)}` : '—'} /></div>
+          <Field label={t('الجهة', 'Party')} value={record.party} />
+          <Field label={t('الرقم الإشاري', 'Reference no.')} value={record.referenceNumber} />
+          <Field label={t('تاريخ الرسالة', 'Letter date')} value={formatDate(record.letterDate)} />
+          <div className="col-span-2 md:col-span-3"><Field label={t('الموضوع', 'Subject')} value={record.subject} /></div>
+          <Field label={t('اسم المستلم', 'Recipient')} value={record.recipientName} />
+          <Field label={t('الوثيقة', 'Document')} value={record.documentInfo} />
+          <Field label={t('اسم الملف', 'File name')} value={record.fileName} />
+          <div className="col-span-2 md:col-span-3"><Field label={t('ملاحظات', 'Notes')} value={record.notes} /></div>
+          <Field label={t('التاريخ (تاريخ الأرشفة)', 'Date archived')} value={formatDateTime(record.createdAt)} />
+          <Field label={t('أضافه', 'Added by')} value={personName(record.createdBy)} />
+          <div className="col-span-2 md:col-span-1"><Field label={t('آخر تعديل', 'Last edited')} value={record.updatedBy ? `${personName(record.updatedBy)} — ${formatDateTime(record.updatedAt)}` : '—'} /></div>
         </dl>
 
         <div {...dropProps} className={`rounded-xl transition-colors ${dragging ? 'ring-2 ring-seal bg-iph-gold-cream/60 p-2' : ''}`}>
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-            <h4 className="font-serif font-bold text-ink">الملفات ({record.files.length})</h4>
+            <h4 className="font-serif font-bold text-ink">{t(`الملفات (${record.files.length})`, `Files (${record.files.length})`)}</h4>
             {p.edit && (
               <>
                 <input ref={fileInput} type="file" multiple accept={ACCEPT_FILES} className="hidden" onChange={e => uploadMore(e.target.files)} />
                 <button className={primaryBtn} disabled={busy} onClick={() => fileInput.current?.click()}>
-                  <Paperclip className="w-4 h-4" /> {busy ? 'جار الرفع...' : 'إضافة ملفات'}
+                  <Paperclip className="w-4 h-4" /> {busy ? t('جار الرفع...', 'Uploading...') : t('إضافة ملفات', 'Add files')}
                 </button>
               </>
             )}
@@ -140,11 +141,11 @@ const RecordView = ({ record, onClose, onEdit, onChanged }: Props) => {
                 <span className="flex-1 truncate text-sm font-medium" dir="auto">{f.originalName}</span>
                 <span className="text-xs text-slate-400 tabular-nums whitespace-nowrap max-sm:hidden">{formatSize(f.size)}</span>
                 {(isImage(f.mimeType) || isPdf(f.mimeType)) && (
-                  <button onClick={() => openPreview(f)} className="w-10 h-10 shrink-0 inline-flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-600" title="عرض" aria-label="عرض"><Eye className="w-4 h-4" /></button>
+                  <button onClick={() => openPreview(f)} className="w-10 h-10 shrink-0 inline-flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-600" title={t('عرض', 'View')} aria-label={t('عرض', 'View')}><Eye className="w-4 h-4" /></button>
                 )}
-                <button onClick={() => download(f)} className="w-10 h-10 shrink-0 inline-flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-600" title="تنزيل" aria-label="تنزيل"><Download className="w-4 h-4" /></button>
+                <button onClick={() => download(f)} className="w-10 h-10 shrink-0 inline-flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-600" title={t('تنزيل', 'Download')} aria-label={t('تنزيل', 'Download')}><Download className="w-4 h-4" /></button>
                 {p.edit && record.files.length > 1 && (
-                  <button onClick={() => removeFile(f)} className="w-10 h-10 shrink-0 inline-flex items-center justify-center rounded-lg hover:bg-rose-50 text-rose-600" title="حذف الملف" aria-label="حذف الملف"><Trash2 className="w-4 h-4" /></button>
+                  <button onClick={() => removeFile(f)} className="w-10 h-10 shrink-0 inline-flex items-center justify-center rounded-lg hover:bg-rose-50 text-rose-600" title={t('حذف الملف', 'Delete file')} aria-label={t('حذف الملف', 'Delete file')}><Trash2 className="w-4 h-4" /></button>
                 )}
               </li>
             ))}
@@ -157,7 +158,7 @@ const RecordView = ({ record, onClose, onEdit, onChanged }: Props) => {
           <div className="border border-slate-200 rounded-xl overflow-hidden">
             <div className="bg-slate-100 px-4 py-1 text-sm font-semibold flex items-center justify-between gap-3">
               <span dir="auto" className="truncate min-w-0">{preview.file.originalName}</span>
-              <button className="shrink-0 min-h-10 text-slate-500 hover:text-slate-800" onClick={() => setPreview(null)}>إغلاق العرض</button>
+              <button className="shrink-0 min-h-10 text-slate-500 hover:text-slate-800" onClick={() => setPreview(null)}>{t('إغلاق العرض', 'Close preview')}</button>
             </div>
             {isImage(preview.file.mimeType) ? (
               <img src={preview.url} alt={preview.file.originalName} className="max-h-[70vh] mx-auto object-contain bg-white" />

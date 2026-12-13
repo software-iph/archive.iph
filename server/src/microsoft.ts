@@ -12,6 +12,7 @@
 import crypto from "crypto";
 import type { Express } from "express";
 import type { PrismaClient } from "@prisma/client";
+import { say } from "./lang";
 
 const LOGIN_HOST = "https://login.microsoftonline.com";
 const GRAPH = "https://graph.microsoft.com/v1.0";
@@ -248,7 +249,7 @@ export function registerMicrosoft(
 
   // 1. Start: send the browser to Microsoft.
   app.get("/api/auth/microsoft/start", (req, res) => {
-    if (!microsoftEnabled()) return res.status(404).json({ error: "الدخول بحساب Microsoft غير مفعل" });
+    if (!microsoftEnabled()) return res.status(404).json({ error: say(req, "الدخول بحساب Microsoft غير مفعل", "Microsoft sign-in is not enabled") });
     const c = cfg();
     sweep();
     // Come back to the same address the user opened (normal or :5001), if it is a known one.
@@ -373,9 +374,9 @@ export function registerMicrosoft(
     const ticket = String(req.body?.ticket || "");
     const t = tickets.get(ticket);
     tickets.delete(ticket);
-    if (!t || t.until < Date.now()) return res.status(400).json({ error: "انتهت المهلة، حاول الدخول مرة أخرى" });
+    if (!t || t.until < Date.now()) return res.status(400).json({ error: say(req, "انتهت المهلة، حاول الدخول مرة أخرى", "Time ran out. Please try signing in again") });
     const user = await prisma.user.findUnique({ where: { id: t.userId } });
-    if (!user || !user.isActive || user.role === "ADMIN") return res.status(403).json({ error: "هذا الحساب موقوف" });
+    if (!user || !user.isActive || user.role === "ADMIN") return res.status(403).json({ error: say(req, "هذا الحساب موقوف", "This account is disabled") });
     opts.getLog()(user.id, "LOGIN", "user", user.id, user.createdById ?? user.id, { email: user.email, microsoft: true });
     const session = opts.issueSession(user);
     session.user.via = "microsoft";
@@ -388,8 +389,8 @@ export function registerMicrosoft(
 
   app.get("/api/archive/microsoft/users", opts.authenticate, async (req: any, res: any) => {
     try {
-      if (!microsoftEnabled()) return res.status(404).json({ error: "الدخول بحساب Microsoft غير مفعل" });
-      if (!(await opts.canManageUsers(req.user))) return res.status(403).json({ error: "غير مسموح" });
+      if (!microsoftEnabled()) return res.status(404).json({ error: say(req, "الدخول بحساب Microsoft غير مفعل", "Microsoft sign-in is not enabled") });
+      if (!(await opts.canManageUsers(req.user))) return res.status(403).json({ error: say(req, "غير مسموح", "Not allowed") });
       // Letters, digits, spaces, Arabic and the usual email characters only.
       const q = String(req.query.q || "").replace(/[^\p{L}\p{N} @._-]/gu, "").trim().slice(0, 60);
       if (q.length < 2) return res.json([]);
@@ -399,7 +400,7 @@ export function registerMicrosoft(
       const j: any = await r.json().catch(() => ({}));
       if (r.status === 401 || r.status === 403) {
         console.warn("Directory search not allowed:", j?.error?.code, j?.error?.message);
-        return res.status(501).json({ error: "البحث في دليل الشركة غير مسموح بعد (يحتاج صلاحية User.Read.All). اكتب البريد يدويا." });
+        return res.status(501).json({ error: say(req, "البحث في دليل الشركة غير مسموح بعد (يحتاج صلاحية User.Read.All). اكتب البريد يدويا.", "Company directory search is not allowed yet (needs the User.Read.All permission). Type the email by hand.") });
       }
       if (!r.ok) throw new Error(`graph ${r.status} ${j?.error?.message || ""}`);
       const people = (j.value || [])
@@ -413,7 +414,7 @@ export function registerMicrosoft(
       res.json(people);
     } catch (e) {
       console.error("Directory search failed:", e);
-      res.status(502).json({ error: "تعذر البحث في دليل الشركة. اكتب البريد يدويا." });
+      res.status(502).json({ error: say(req, "تعذر البحث في دليل الشركة. اكتب البريد يدويا.", "Could not search the company directory. Type the email by hand.") });
     }
   });
 }

@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { t } from '../../i18n';
 
 // Same address as the website: nginx (production) or the Vite proxy (development) sends /api to the server.
 export const SERVER = "/api";
@@ -52,7 +53,14 @@ export type ArchiveUser = {
   createdAt: string;
   totpEnabled: boolean;
   microsoftId: string | null; // set after the first "Sign in with Microsoft"
+  // Only in the main admin's list:
+  departments?: { id: number; name: string; shortcut: string }[];
+  publishTGroups?: { id: number; value: number; name: string }[];
+  folderPermissions?: FolderGrant[];
+  ownedFolders?: { id: number; name: string }[];
 };
+
+export type FolderGrant = { folderId: number; canView: boolean; canAdd: boolean; canEdit: boolean; canDelete: boolean };
 
 // Which sign-in methods the server offers.
 export type AuthOptions = { microsoft: boolean; inviteMail?: boolean };
@@ -68,45 +76,53 @@ export const fetchAuthOptions = async (): Promise<AuthOptions> => {
 // Result of adding a Microsoft user or pressing "invite": was the email sent, and the text to send by hand.
 export type InviteResult = { invite: 'sent' | 'off' | 'failed'; inviteText: string; email?: string };
 
-export const MAIL_TYPE_LABEL: Record<string, string> = { INCOMING: 'وارد', OUTGOING: 'صادر' };
+export const MAIL_TYPE_LABEL: Record<string, string> = { INCOMING: t('وارد', 'Incoming'), OUTGOING: t('صادر', 'Outgoing') };
 
 export const ACTION_LABEL: Record<string, string> = {
-  LOGIN: 'تسجيل دخول',
-  LOGIN_LOCKED: 'إيقاف الدخول بعد محاولات خاطئة',
-  RECORDS_EXPORT: 'تصدير إلى Excel',
-  MFA_ENABLE: 'تفعيل التحقق بخطوتين',
-  MFA_RESET: 'إعادة ضبط التحقق بخطوتين',
-  FOLDER_CREATE: 'إنشاء مجلد',
-  FOLDER_RENAME: 'إعادة تسمية مجلد',
-  FOLDER_OWNER_CHANGE: 'تغيير مالك المجلد',
-  FOLDER_DELETE: 'حذف مجلد',
-  PERMISSION_SET: 'منح / تعديل صلاحية',
-  PERMISSION_REMOVE: 'إلغاء صلاحية',
-  USER_CREATE: 'إنشاء مستخدم',
-  USER_INVITE: 'إرسال دعوة بالبريد',
-  USER_UPDATE: 'تعديل مستخدم',
-  USER_DISABLE: 'إيقاف مستخدم',
-  USER_ENABLE: 'تفعيل مستخدم',
-  RECORD_CREATE: 'إضافة سجل',
-  RECORD_UPDATE: 'تعديل سجل',
-  RECORD_DELETE: 'حذف سجل',
-  FILE_UPLOAD: 'رفع ملف',
-  FILE_DELETE: 'حذف ملف',
-  FILE_VIEW: 'عرض ملف',
-  FILE_DOWNLOAD: 'تنزيل ملف',
+  LOGIN: t('تسجيل دخول', 'Sign-in'),
+  LOGIN_LOCKED: t('إيقاف الدخول بعد محاولات خاطئة', 'Sign-in locked after failed attempts'),
+  RECORDS_EXPORT: t('تصدير إلى Excel', 'Export to Excel'),
+  MFA_ENABLE: t('تفعيل التحقق بخطوتين', 'Two-step sign-in turned on'),
+  MFA_RESET: t('إعادة ضبط التحقق بخطوتين', 'Two-step sign-in reset'),
+  FOLDER_CREATE: t('إنشاء مجلد', 'Create folder'),
+  FOLDER_RENAME: t('إعادة تسمية مجلد', 'Rename folder'),
+  FOLDER_OWNER_CHANGE: t('تغيير مالك المجلد', 'Change folder owner'),
+  FOLDER_DELETE: t('حذف مجلد', 'Delete folder'),
+  PERMISSION_SET: t('منح / تعديل صلاحية', 'Grant / change permission'),
+  PERMISSION_REMOVE: t('إلغاء صلاحية', 'Remove permission'),
+  USER_CREATE: t('إنشاء مستخدم', 'Create user'),
+  USER_INVITE: t('إرسال دعوة بالبريد', 'Send email invitation'),
+  USER_UPDATE: t('تعديل مستخدم', 'Edit user'),
+  USER_DISABLE: t('إيقاف مستخدم', 'Disable user'),
+  USER_ENABLE: t('تفعيل مستخدم', 'Enable user'),
+  USER_DELETE: t('حذف مستخدم', 'Delete user'),
+  CODE_REQUEST: t('طلب رمز للاعتماد', 'Code requested for approval'),
+  CODE_APPROVE: t('اعتماد طلب رمز', 'Code request approved'),
+  CODE_REJECT: t('رفض طلب رمز', 'Code request rejected'),
+  CODE_REQUEST_CANCEL: t('سحب طلب رمز', 'Code request withdrawn'),
+  TEMPLATE_SET: t('رفع قالب Word', 'Word template uploaded'),
+  TEMPLATE_RESET: t('إرجاع القالب الافتراضي', 'Template reset to default'),
+  CODING_IMPORT: t('نقل بيانات نظام الترميز', 'Coding system data import'),
+  RECORD_CREATE: t('إضافة سجل', 'Add record'),
+  RECORD_UPDATE: t('تعديل سجل', 'Edit record'),
+  RECORD_DELETE: t('حذف سجل', 'Delete record'),
+  FILE_UPLOAD: t('رفع ملف', 'Upload file'),
+  FILE_DELETE: t('حذف ملف', 'Delete file'),
+  FILE_VIEW: t('عرض ملف', 'View file'),
+  FILE_DOWNLOAD: t('تنزيل ملف', 'Download file'),
 };
 
 export const FIELD_LABEL: Record<string, string> = {
-  mailType: 'نوع البريد',
-  party: 'الجهة',
-  referenceNumber: 'الرقم الإشاري',
-  subject: 'الموضوع',
-  notes: 'ملاحظات',
-  letterDate: 'تاريخ الرسالة',
-  recipientName: 'اسم المستلم',
-  documentInfo: 'الوثيقة',
-  fileName: 'اسم الملف',
-  folderId: 'المجلد',
+  mailType: t('نوع البريد', 'Mail type'),
+  party: t('الجهة', 'Party'),
+  referenceNumber: t('الرقم الإشاري', 'Reference no.'),
+  subject: t('الموضوع', 'Subject'),
+  notes: t('ملاحظات', 'Notes'),
+  letterDate: t('تاريخ الرسالة', 'Letter date'),
+  recipientName: t('اسم المستلم', 'Recipient'),
+  documentInfo: t('الوثيقة', 'Document'),
+  fileName: t('اسم الملف', 'File name'),
+  folderId: t('المجلد', 'Folder'),
 };
 
 export const ACCEPT_FILES = '.pdf,.jpg,.jpeg,.png,.webp,.gif,.doc,.docx,.xls,.xlsx';
@@ -167,14 +183,11 @@ export const errorText = async (err: unknown, fallback: string) => {
 };
 
 // ---- "Official Register" UI classes (see index.css for tokens) ----
-export const inputClass =
-  'w-full min-h-11 border border-rule-strong bg-white px-3 py-2 rounded-lg text-[15px] text-text placeholder:text-text-muted/70 transition-colors duration-150 hover:border-seal focus:outline-none focus:border-ink focus:ring-2 focus:ring-seal/30';
-export const labelClass = 'block text-text text-sm font-semibold mb-1.5';
-const btnBase =
-  'inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-lg text-sm font-semibold transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed';
-export const primaryBtn = `${btnBase} bg-ink text-white hover:bg-ink-hover shadow-sm`;
-export const secondaryBtn = `${btnBase} bg-sheet text-ink border border-rule-strong hover:bg-iph-gold-cream hover:border-seal`;
-export const dangerBtn = `${btnBase} bg-red-700 text-white hover:bg-red-800`;
-export const iconBtn =
-  'inline-flex items-center justify-center w-10 h-10 rounded-lg text-text-muted hover:text-ink hover:bg-iph-gold-cream transition-colors duration-150';
+// Same controls as the coding pages: one button and field style across the system.
+export const inputClass = 'field';
+export const labelClass = 'label';
+export const primaryBtn = 'btn btn-primary';
+export const secondaryBtn = 'btn btn-quiet';
+export const dangerBtn = 'btn btn-danger';
+export const iconBtn = 'icon-btn';
 export const stampClass = (mailType: string) => `stamp ${mailType === 'INCOMING' ? 'stamp-in' : 'stamp-out'}`;

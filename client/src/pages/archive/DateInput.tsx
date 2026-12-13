@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CalendarDays } from 'lucide-react';
+import { t, isAr } from '../../i18n';
 
 type Props = {
   value: string; // yyyy-mm-dd or ''
@@ -67,13 +68,16 @@ const DateInput = ({ value, onChange, id, required, ariaLabel, className = '' }:
         type="text"
         inputMode="numeric"
         dir="ltr"
-        placeholder="يوم/شهر/سنة"
+        placeholder={t('يوم/شهر/سنة', 'dd/mm/yyyy')}
         aria-label={ariaLabel}
         aria-invalid={invalid || undefined}
         required={required}
         pattern="\d{2}/\d{2}/\d{4}"
-        title="اكتب التاريخ بالشكل يوم/شهر/سنة، مثال 01/12/2026"
-        className={`w-full min-h-11 border bg-white pr-3 pl-11 py-2 rounded-lg text-[15px] text-text text-left tabular-nums placeholder:text-text-muted/70 placeholder:text-right transition-colors duration-150 hover:border-seal focus:outline-none focus:ring-2 ${
+        title={t('اكتب التاريخ بالشكل يوم/شهر/سنة، مثال 01/12/2026', 'Type the date as dd/mm/yyyy, e.g. 01/12/2026')}
+        className={`w-full min-h-11 border bg-white py-2 rounded-lg text-[15px] text-text text-left tabular-nums placeholder:text-text-muted/70 transition-colors duration-150 hover:border-seal focus:outline-none focus:ring-2 ${
+          // The field is always left-to-right; the calendar button sits on the end side of the page (left in Arabic, right in English).
+          isAr ? 'pr-3 pl-11 placeholder:text-right' : 'pl-3 pr-11'
+        } ${
           invalid ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-200' : 'border-rule-strong focus:border-ink focus:ring-seal/30'
         }`}
         value={text}
@@ -82,9 +86,9 @@ const DateInput = ({ value, onChange, id, required, ariaLabel, className = '' }:
       <button
         type="button"
         onClick={openCalendar}
-        className="absolute left-1 top-1/2 -translate-y-1/2 w-9 h-9 inline-flex items-center justify-center rounded-md text-text-muted hover:text-ink hover:bg-iph-gold-cream transition-colors"
-        aria-label="اختيار من التقويم"
-        title="اختيار من التقويم"
+        className="absolute end-1 top-1/2 -translate-y-1/2 w-9 h-9 inline-flex items-center justify-center rounded-md text-text-muted hover:text-ink hover:bg-iph-gold-cream transition-colors"
+        aria-label={t('اختيار من التقويم', 'Pick from calendar')}
+        title={t('اختيار من التقويم', 'Pick from calendar')}
       >
         <CalendarDays className="w-4 h-4" />
       </button>
@@ -94,11 +98,11 @@ const DateInput = ({ value, onChange, id, required, ariaLabel, className = '' }:
         type="date"
         tabIndex={-1}
         aria-hidden="true"
-        className="absolute left-0 bottom-0 w-0 h-0 opacity-0 pointer-events-none"
+        className="absolute end-0 bottom-0 w-0 h-0 opacity-0 pointer-events-none"
         value={value}
         onChange={e => { onChange(e.target.value); setText(toDisplay(e.target.value)); setInvalid(false); }}
       />
-      {invalid && <p className="text-xs text-rose-700 mt-1">تاريخ غير صحيح</p>}
+      {invalid && <p className="text-xs text-rose-700 mt-1">{t('تاريخ غير صحيح', 'Invalid date')}</p>}
     </div>
   );
 };

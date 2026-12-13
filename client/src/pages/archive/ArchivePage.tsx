@@ -12,6 +12,7 @@ import {
   API, auth, MAIL_TYPE_LABEL, errorText, formatDate, inputClass, labelClass, personName, primaryBtn, secondaryBtn, stampClass,
   type ArchiveRecord, type ArchiveUser, type Folder,
 } from './archiveApi';
+import { t, dir } from '../../i18n';
 
 const PAGE_SIZE = 50;
 
@@ -47,7 +48,7 @@ const ArchivePage = () => {
         return f.data.find((x: Folder) => x.parentId === null)?.id ?? null;
       });
     } catch (err) {
-      setError(await errorText(err, 'تعذر تحميل المجلدات'));
+      setError(await errorText(err, t('تعذر تحميل المجلدات', 'Could not load the folders')));
     } finally {
       setLoading(false);
     }
@@ -64,15 +65,15 @@ const ArchivePage = () => {
       setTotal(res.data.total);
       setError('');
     } catch (err) {
-      setError(await errorText(err, 'تعذر تحميل السجلات'));
+      setError(await errorText(err, t('تعذر تحميل السجلات', 'Could not load the records')));
     }
   }, [selectedId, page, includeSub, filters]);
 
   useEffect(() => { loadFolders(); }, [loadFolders]);
   // Wait a moment after typing before searching.
   useEffect(() => {
-    const t = setTimeout(loadRecords, 250);
-    return () => clearTimeout(t);
+    const timer = setTimeout(loadRecords, 250);
+    return () => clearTimeout(timer);
   }, [loadRecords]);
   useEffect(() => { setPage(1); }, [selectedId, filters, includeSub]);
 
@@ -83,20 +84,20 @@ const ArchivePage = () => {
   const setFilter = (k: keyof typeof filters) => (e: { target: { value: string } }) => setFilters({ ...filters, [k]: e.target.value });
 
   return (
-    <div dir="rtl" className="max-w-[1400px] mx-auto px-3 sm:px-6 py-5 sm:py-8">
-      <div className="flex flex-wrap items-end gap-3 sm:gap-4 mb-5 sm:mb-7">
-        <div className="flex-1 min-w-[12rem]">
-          <h1 className="register-title text-2xl sm:text-3xl">أرشيف البريد</h1>
-          <p className="text-sm text-text-muted mt-2">البريد الوارد والصادر مع ملفاته، مرتب في مجلدات.</p>
+    <div dir={dir} className="page">
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">{t('أرشيف البريد', 'Mail archive')}</h1>
+          <p className="page-lead">{t('البريد الوارد والصادر مع ملفاته، مرتب في مجلدات.', 'Incoming and outgoing mail with its files, sorted into folders.')}</p>
         </div>
-        {me.isAdmin && <button className={`${primaryBtn} max-sm:w-full`} onClick={() => setNewRootOpen(true)}><FolderPlus className="w-4 h-4" /> مجلد رئيسي جديد</button>}
+        {me.isAdmin && <button className={`${primaryBtn} max-sm:w-full`} onClick={() => setNewRootOpen(true)}><FolderPlus className="w-4 h-4" /> {t('مجلد رئيسي جديد', 'New main folder')}</button>}
       </div>
 
       {error && <div className="mb-4 p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-lg text-sm" role="alert">{error}</div>}
 
       <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-4 sm:gap-6">
-        {/* Folder tree (right side in RTL). On phones it folds away under the current folder's name. */}
-        <aside className="sheet p-2 sm:p-3 h-fit lg:sticky lg:top-24" aria-label="فهرس المجلدات">
+        {/* Folder tree (start side: right in Arabic, left in English). On phones it folds away under the current folder's name. */}
+        <aside className="sheet p-2 sm:p-3 h-fit lg:sticky lg:top-24" aria-label={t('فهرس المجلدات', 'Folder index')}>
           <button
             type="button"
             className="lg:hidden w-full flex items-center gap-3 min-h-12 px-2 rounded-lg text-start"
@@ -108,17 +109,17 @@ const ArchivePage = () => {
               <FolderOpen className="w-[18px] h-[18px]" aria-hidden="true" />
             </span>
             <span className="flex-1 min-w-0">
-              <span className="block text-[11px] text-text-muted">المجلد ({folders.length})</span>
-              <span className="block font-bold text-ink truncate">{selected ? selected.name : 'اختر مجلدا'}</span>
+              <span className="block text-[11px] text-text-muted">{t(`المجلد (${folders.length})`, `Folder (${folders.length})`)}</span>
+              <span className="block font-bold text-ink truncate">{selected ? selected.name : t('اختر مجلدا', 'Choose a folder')}</span>
             </span>
             <ChevronDown className={`w-5 h-5 text-text-muted transition-transform duration-200 ${treeOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
           </button>
           <div id="folder-tree" className={`${treeOpen ? 'block' : 'hidden'} lg:block max-lg:mt-2 max-lg:pt-2 max-lg:border-t max-lg:border-dashed max-lg:border-rule-strong`}>
             <div className="hidden lg:flex items-center justify-between px-2 pb-2.5 mb-2 border-b border-dashed border-rule-strong">
-              <h2 className="font-serif text-base font-bold text-ink">فهرس المجلدات</h2>
+              <h2 className="font-serif text-base font-bold text-ink">{t('فهرس المجلدات', 'Folder index')}</h2>
               <span className="text-xs text-text-muted tabular-nums">{folders.length}</span>
             </div>
-            {loading ? <p className="text-sm text-text-muted text-center py-6">جار التحميل...</p> : (
+            {loading ? <p className="text-sm text-text-muted text-center py-6">{t('جار التحميل...', 'Loading...')}</p> : (
               <FolderTree folders={folders} selectedId={selectedId} onSelect={id => { setSelectedId(id); setTreeOpen(false); }} />
             )}
           </div>
@@ -131,7 +132,7 @@ const ArchivePage = () => {
               <div className="w-16 h-16 mx-auto mb-4 rounded-full border-2 border-dashed border-rule-strong flex items-center justify-center text-seal">
                 <Archive className="w-7 h-7" aria-hidden="true" />
               </div>
-              {folders.length > 0 ? 'اختر مجلدا.' : me.isAdmin ? 'لا توجد مجلدات بعد. أنشئ مجلدا رئيسيا واختر مالكه.' : 'لم يتم منحك صلاحية على أي مجلد بعد.'}
+              {folders.length > 0 ? t('اختر مجلدا.', 'Choose a folder.') : me.isAdmin ? t('لا توجد مجلدات بعد. أنشئ مجلدا رئيسيا واختر مالكه.', 'No folders yet. Create a main folder and choose its owner.') : t('لم يتم منحك صلاحية على أي مجلد بعد.', 'You have not been given permissions on any folder yet.')}
             </div>
           ) : (
             <>
@@ -140,51 +141,51 @@ const ArchivePage = () => {
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="w-full sm:w-auto sm:flex-1 min-w-0">
                     <h2 className="font-serif text-xl font-bold text-ink truncate">{selected.name}</h2>
-                    <p className="text-xs text-text-muted mt-0.5">المالك: <span className="text-text">{personName(selected.owner)}</span></p>
+                    <p className="text-xs text-text-muted mt-0.5">{t('المالك:', 'Owner:')} <span className="text-text">{personName(selected.owner)}</span></p>
                   </div>
                   <div className="w-full sm:w-auto grid grid-cols-2 sm:flex sm:flex-wrap gap-2 sm:gap-3">
                     {selected.perms.add && (
-                      <button className={`${primaryBtn} col-span-2`} onClick={() => setFormFor({})}><FilePlus2 className="w-4 h-4" /> سجل جديد</button>
+                      <button className={`${primaryBtn} col-span-2`} onClick={() => setFormFor({})}><FilePlus2 className="w-4 h-4" /> {t('سجل جديد', 'New record')}</button>
                     )}
                     <button className={`${secondaryBtn} ${selected.perms.manage ? '' : 'col-span-2'}`} onClick={() => setExportOpen(true)}>
-                      <FileSpreadsheet className="w-4 h-4" aria-hidden="true" /> تصدير Excel
+                      <FileSpreadsheet className="w-4 h-4" aria-hidden="true" /> {t('تصدير Excel', 'Export to Excel')}
                     </button>
                     {selected.perms.manage && (
-                      <button className={secondaryBtn} onClick={() => setSettingsOpen(true)}><Settings className="w-4 h-4" /> إعدادات المجلد</button>
+                      <button className={secondaryBtn} onClick={() => setSettingsOpen(true)}><Settings className="w-4 h-4" /> {t('إعدادات المجلد', 'Folder settings')}</button>
                     )}
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 md:grid-cols-[1fr_140px_170px_170px] gap-3">
                   <div className="relative col-span-2 md:col-span-1">
-                    <Search className="w-4 h-4 absolute right-3 top-3.5 text-text-muted pointer-events-none" aria-hidden="true" />
-                    <input className={`${inputClass} pr-9`} placeholder="بحث: الموضوع، الجهة، الرقم الإشاري، أو كلمة داخل الملف..." aria-label="بحث" value={filters.q} onChange={setFilter('q')} />
+                    <Search className="w-4 h-4 absolute start-3 top-3.5 text-text-muted pointer-events-none" aria-hidden="true" />
+                    <input className={`${inputClass} ps-9`} placeholder={t('بحث: الموضوع، الجهة، الرقم الإشاري، أو كلمة داخل الملف...', 'Search: subject, party, reference no., or a word inside the file...')} aria-label={t('بحث', 'Search')} value={filters.q} onChange={setFilter('q')} />
                   </div>
-                  <select className={inputClass} value={filters.mailType} onChange={setFilter('mailType')} aria-label="نوع البريد">
-                    <option value="">كل البريد</option>
-                    <option value="INCOMING">وارد</option>
-                    <option value="OUTGOING">صادر</option>
+                  <select className={`${inputClass} col-span-2 md:col-span-1`} value={filters.mailType} onChange={setFilter('mailType')} aria-label={t('نوع البريد', 'Mail type')}>
+                    <option value="">{t('كل البريد', 'All mail')}</option>
+                    <option value="INCOMING">{t('وارد', 'Incoming')}</option>
+                    <option value="OUTGOING">{t('صادر', 'Outgoing')}</option>
                   </select>
-                  <DateInput value={filters.from} onChange={v => setFilters({ ...filters, from: v })} ariaLabel="من تاريخ" />
-                  <DateInput value={filters.to} onChange={v => setFilters({ ...filters, to: v })} ariaLabel="إلى تاريخ" />
+                  <DateInput value={filters.from} onChange={v => setFilters({ ...filters, from: v })} ariaLabel={t('من تاريخ', 'From date')} />
+                  <DateInput value={filters.to} onChange={v => setFilters({ ...filters, to: v })} ariaLabel={t('إلى تاريخ', 'To date')} />
                 </div>
                 <label className="inline-flex items-center gap-2 text-sm text-text-muted min-h-8">
                   <input type="checkbox" className="w-4 h-4 accent-iph-burgundy" checked={includeSub} onChange={e => setIncludeSub(e.target.checked)} />
-                  عرض سجلات المجلدات الفرعية أيضا
+                  {t('عرض سجلات المجلدات الفرعية أيضا', 'Also show records in subfolders')}
                 </label>
               </div>
 
               {/* Phones: one card per record */}
-              <ul className="md:hidden divide-y divide-rule" aria-label="السجلات">
+              <ul className="md:hidden divide-y divide-rule" aria-label={t('السجلات', 'Records')}>
                 {records.length === 0 ? (
-                  <li className="px-4 py-12 text-center text-text-muted">لا توجد سجلات في هذا المجلد</li>
+                  <li className="px-4 py-12 text-center text-text-muted">{t('لا توجد سجلات في هذا المجلد', 'No records in this folder')}</li>
                 ) : records.map(r => (
                   <li key={r.id}>
                     <button
                       type="button"
                       onClick={() => setViewing(r)}
                       className="w-full text-start px-4 py-3.5 active:bg-iph-gold-cream transition-colors"
-                      aria-label={`فتح السجل ${r.referenceNumber}`}
+                      aria-label={t(`فتح السجل ${r.referenceNumber}`, `Open record ${r.referenceNumber}`)}
                     >
                       <span className="flex items-center gap-2.5">
                         <span className={stampClass(r.mailType)}>{MAIL_TYPE_LABEL[r.mailType]}</span>
@@ -199,7 +200,7 @@ const ArchivePage = () => {
                       </span>
                       {r.foundInFile && (
                         <span className="inline-flex items-center gap-1 mt-2 text-[11px] font-semibold text-seal-text bg-iph-gold-cream border border-rule rounded px-1.5">
-                          <FileSearch className="w-3 h-3" aria-hidden="true" /> وجدت الكلمة داخل الملف
+                          <FileSearch className="w-3 h-3" aria-hidden="true" /> {t('وجدت الكلمة داخل الملف', 'Word found inside the file')}
                         </span>
                       )}
                     </button>
@@ -211,20 +212,20 @@ const ArchivePage = () => {
                 <table className="ledger min-w-[960px]">
                   <thead>
                     <tr>
-                      <th className="!text-center">م</th>
-                      <th>نوع البريد</th>
-                      <th>الرقم الإشاري</th>
-                      <th>الجهة</th>
-                      <th>الموضوع</th>
-                      <th>تاريخ الرسالة</th>
-                      <th>اسم الملف</th>
-                      <th>الملفات</th>
-                      {includeSub && <th>المجلد</th>}
+                      <th className="!text-center">{t('م', 'No.')}</th>
+                      <th>{t('نوع البريد', 'Mail type')}</th>
+                      <th>{t('الرقم الإشاري', 'Reference no.')}</th>
+                      <th>{t('الجهة', 'Party')}</th>
+                      <th>{t('الموضوع', 'Subject')}</th>
+                      <th>{t('تاريخ الرسالة', 'Letter date')}</th>
+                      <th>{t('اسم الملف', 'File name')}</th>
+                      <th>{t('الملفات', 'Files')}</th>
+                      {includeSub && <th>{t('المجلد', 'Folder')}</th>}
                     </tr>
                   </thead>
                   <tbody>
                     {records.length === 0 ? (
-                      <tr><td colSpan={9} className="!py-14 text-center text-text-muted">لا توجد سجلات في هذا المجلد</td></tr>
+                      <tr><td colSpan={9} className="!py-14 text-center text-text-muted">{t('لا توجد سجلات في هذا المجلد', 'No records in this folder')}</td></tr>
                     ) : records.map((r, i) => (
                       <tr
                         key={r.id}
@@ -232,7 +233,7 @@ const ArchivePage = () => {
                         tabIndex={0}
                         onClick={() => setViewing(r)}
                         onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setViewing(r); } }}
-                        aria-label={`فتح السجل ${r.referenceNumber}`}
+                        aria-label={t(`فتح السجل ${r.referenceNumber}`, `Open record ${r.referenceNumber}`)}
                       >
                         <td className="row-no">{(page - 1) * PAGE_SIZE + i + 1}</td>
                         <td><span className={stampClass(r.mailType)}>{MAIL_TYPE_LABEL[r.mailType]}</span></td>
@@ -242,12 +243,12 @@ const ArchivePage = () => {
                           <span className="line-clamp-2">{r.subject}</span>
                           {r.foundInFile && (
                             <span className="inline-flex items-center gap-1 mt-1 text-[11px] font-semibold text-seal-text bg-iph-gold-cream border border-rule rounded px-1.5">
-                              <FileSearch className="w-3 h-3" aria-hidden="true" /> وجدت الكلمة داخل الملف
+                              <FileSearch className="w-3 h-3" aria-hidden="true" /> {t('وجدت الكلمة داخل الملف', 'Word found inside the file')}
                             </span>
                           )}
                         </td>
                         <td className="whitespace-nowrap tabular-nums text-text-muted">{formatDate(r.letterDate)}</td>
-                        <td>{r.fileName}</td>
+                        <td className="max-w-[14rem]"><span className="block truncate" dir="auto" title={r.fileName}>{r.fileName}</span></td>
                         <td className="text-text-muted"><span className="inline-flex items-center gap-1 tabular-nums"><Paperclip className="w-3.5 h-3.5" aria-hidden="true" />{r.files.length}</span></td>
                         {includeSub && <td className="text-xs text-text-muted">{r.folder.name}</td>}
                       </tr>
@@ -256,12 +257,12 @@ const ArchivePage = () => {
                 </table>
               </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 py-3 border-t border-rule bg-paper/60 text-sm text-text-muted">
-                  <span className="tabular-nums">{total} سجل</span>
+                  <span className="tabular-nums">{t(`${total} سجل`, `${total} records`)}</span>
                   {pages > 1 && (
                     <div className="flex items-center gap-2">
-                      <button className={secondaryBtn} disabled={page <= 1} onClick={() => setPage(page - 1)}>السابق</button>
+                      <button className={secondaryBtn} disabled={page <= 1} onClick={() => setPage(page - 1)}>{t('السابق', 'Previous')}</button>
                       <span className="tabular-nums">{page} / {pages}</span>
-                      <button className={secondaryBtn} disabled={page >= pages} onClick={() => setPage(page + 1)}>التالي</button>
+                      <button className={secondaryBtn} disabled={page >= pages} onClick={() => setPage(page + 1)}>{t('التالي', 'Next')}</button>
                     </div>
                   )}
                 </div>
@@ -314,7 +315,7 @@ const NewRootFolder = ({ onClose, onCreated }: { onClose: () => void; onCreated:
   const [error, setError] = useState('');
 
   useEffect(() => {
-    axios.get(`${API}/users`, auth()).then(r => setUsers(r.data)).catch(async err => setError(await errorText(err, 'تعذر تحميل المستخدمين')));
+    axios.get(`${API}/users`, auth()).then(r => setUsers(r.data)).catch(async err => setError(await errorText(err, t('تعذر تحميل المستخدمين', 'Could not load the users'))));
   }, []);
 
   const submit = async (e: React.FormEvent) => {
@@ -324,29 +325,29 @@ const NewRootFolder = ({ onClose, onCreated }: { onClose: () => void; onCreated:
       const res = await axios.post(`${API}/folders`, { name, ownerId: Number(ownerId) }, auth());
       onCreated(res.data.id);
     } catch (err) {
-      setError(await errorText(err, 'تعذر إنشاء المجلد'));
+      setError(await errorText(err, t('تعذر إنشاء المجلد', 'Could not create the folder')));
     }
   };
 
   return (
-    <Modal title="مجلد رئيسي جديد" onClose={onClose}>
+    <Modal title={t('مجلد رئيسي جديد', 'New main folder')} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
         <div>
-          <label className={labelClass} htmlFor="rname">اسم المجلد</label>
-          <input id="rname" className={inputClass} required value={name} onChange={e => setName(e.target.value)} placeholder="مثال: مكتب رئيس مجلس الإدارة" />
+          <label className={labelClass} htmlFor="rname">{t('اسم المجلد', 'Folder name')}</label>
+          <input id="rname" className={inputClass} required value={name} onChange={e => setName(e.target.value)} placeholder={t('مثال: مكتب رئيس مجلس الإدارة', "e.g. Chairman's Office")} />
         </div>
         <div>
-          <label className={labelClass} htmlFor="rowner">مالك المجلد</label>
+          <label className={labelClass} htmlFor="rowner">{t('مالك المجلد', 'Folder owner')}</label>
           <select id="rowner" className={inputClass} required value={ownerId} onChange={e => setOwnerId(e.target.value)}>
-            <option value="" disabled>اختر المالك...</option>
+            <option value="" disabled>{t('اختر المالك...', 'Choose the owner...')}</option>
             {users.filter(u => u.isActive).map(u => <option key={u.id} value={u.id}>{u.name || u.email} ({u.email})</option>)}
           </select>
-          <p className="text-xs text-text-muted mt-1.5">المالك يدير هذا المجلد: ينشئ المجلدات الفرعية والمستخدمين ويمنح الصلاحيات.</p>
+          <p className="text-xs text-text-muted mt-1.5">{t('المالك يدير هذا المجلد: ينشئ المجلدات الفرعية والمستخدمين ويمنح الصلاحيات.', 'The owner manages this folder: creates subfolders and users, and gives permissions.')}</p>
         </div>
         {error && <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg text-sm">{error}</div>}
         <div className="flex gap-3 max-sm:[&>button]:flex-1">
-          <button type="submit" className={primaryBtn}>إنشاء</button>
-          <button type="button" className={secondaryBtn} onClick={onClose}>إلغاء</button>
+          <button type="submit" className={primaryBtn}>{t('إنشاء', 'Create')}</button>
+          <button type="button" className={secondaryBtn} onClick={onClose}>{t('إلغاء', 'Cancel')}</button>
         </div>
       </form>
     </Modal>

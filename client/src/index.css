@@ -1,8 +1,10 @@
 @import "tailwindcss";
 
 /* ============================================================
-   "Official Register" (السجل الرسمي) — design system of the archive.
-   Paper, ink and seal: inspired by the paper form and ledger books.
+   "Official Register" (السجل الرسمي) — design system of the IPH system
+   (mail archive + document coding). Paper, ink and seal: inspired by the
+   paper form and ledger books. Works in Arabic (RTL) and English (LTR):
+   use logical sides (start/end, ps/pe, ms/me), never left/right.
    ============================================================ */
 
 @theme {
@@ -45,6 +47,17 @@
   /* Cairo for all text (self-hosted, works without internet); headings use it too */
   --font-sans: "Cairo Variable", "Cairo", "Segoe UI", Tahoma, system-ui, sans-serif;
   --font-serif: "Cairo Variable", "Cairo", "Segoe UI", Tahoma, sans-serif;
+  /* Document codes */
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+
+/* Keep room for the scrollbar so pages never shift sideways when one is longer than the screen. */
+html { scrollbar-gutter: stable; }
+
+/* English interface: Inter reads better for Latin text; Cairo stays for any Arabic inside. */
+html[lang="en"] {
+  --font-sans: "Inter Variable", "Cairo Variable", "Segoe UI", system-ui, sans-serif;
+  --font-serif: "Inter Variable", "Cairo Variable", "Segoe UI", system-ui, sans-serif;
 }
 
 @layer base {
@@ -56,16 +69,26 @@
   h1, h2, h3, h4 { font-family: var(--font-serif); }
   button, a, summary, select, input[type="checkbox"], input[type="radio"], label[for] { cursor: pointer; }
   button:disabled { cursor: not-allowed; }
-  :focus-visible { outline: 2px solid var(--color-seal); outline-offset: 2px; }
+  :focus-visible { outline: 2px solid var(--color-seal); outline-offset: 2px; border-radius: 4px; }
   ::selection { background: #ead9c2; color: var(--color-text); }
+  input, textarea { caret-color: var(--color-ink); }
+  a { text-underline-offset: 3px; }
+  /* Numbers line up in every table and count */
+  table, .tabular { font-variant-numeric: tabular-nums; }
+  /* Scrollbars in the paper palette */
+  * { scrollbar-width: thin; scrollbar-color: #cdbfa9 transparent; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #d6c9b5; border-radius: 999px; border: 2px solid var(--color-paper); }
+  ::-webkit-scrollbar-thumb:hover { background: #bfae97; }
 }
 
 @layer components {
   .sheet {
     background: var(--color-sheet);
     border: 1px solid var(--color-rule);
-    border-radius: 14px;
-    box-shadow: 0 1px 0 rgba(84, 28, 44, 0.04), 0 10px 28px -20px rgba(84, 28, 44, 0.35);
+    border-radius: 12px;
+    box-shadow: 0 1px 2px rgba(48, 10, 21, 0.05);
   }
 
   /* Heading with a short gold rule under it */
@@ -76,6 +99,7 @@
     position: relative;
     padding-bottom: 0.4rem;
   }
+  html[lang="en"] .register-title { letter-spacing: -0.015em; }
   .register-title::after {
     content: "";
     position: absolute;
@@ -88,20 +112,21 @@
   }
 
   /* Ledger table */
-  .ledger { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
+  .ledger { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; font-variant-numeric: tabular-nums; }
   .ledger thead th {
-    background: #f3ece0;
-    color: var(--color-text-muted);
-    font-weight: 600;
-    font-size: 12.5px;
-    text-align: right;
-    padding: 0.7rem 0.9rem;
+    background: #f8f3ea;
+    color: var(--color-slate-600);
+    font-weight: 700;
+    font-size: 12px;
+    text-align: start;
+    padding: 0.65rem 0.9rem;
     border-bottom: 1px solid var(--color-rule-strong);
     white-space: nowrap;
   }
-  .ledger tbody td { padding: 0.75rem 0.9rem; border-bottom: 1px solid var(--color-rule); vertical-align: middle; }
-  .ledger tbody tr { transition: background-color 150ms ease; }
-  .ledger tbody tr:hover { background: #fbf4e8; }
+  html[lang="en"] .ledger thead th { letter-spacing: 0.02em; }
+  .ledger tbody td { padding: 0.8rem 0.9rem; border-bottom: 1px solid var(--color-rule); vertical-align: middle; }
+  .ledger tbody tr { transition: background-color 120ms ease; }
+  .ledger tbody tr:hover { background: #fcf7ef; }
   .ledger tbody tr:last-child td { border-bottom: 0; }
   .ledger .row-no {
     color: var(--color-seal-text);
@@ -113,31 +138,152 @@
   }
 
   /* Ink stamp for وارد / صادر */
+  /* Mail type label (وارد / صادر) */
   .stamp {
     display: inline-flex;
     align-items: center;
-    padding: 0 0.6rem;
-    border: 1.5px solid currentColor;
-    border-radius: 5px;
-    box-shadow: inset 0 0 0 2px var(--color-sheet), inset 0 0 0 3px currentColor;
-    font-family: var(--font-serif);
+    gap: 0.4rem;
+    padding: 0.1rem 0.55rem;
+    border: 1px solid;
+    border-radius: 6px;
     font-weight: 700;
-    font-size: 13px;
-    line-height: 1.75;
+    font-size: 12.5px;
+    line-height: 1.6;
     white-space: nowrap;
-    transform: rotate(-2deg);
   }
-  .stamp-in { color: var(--color-incoming); background: #eef6f5; }
-  .stamp-out { color: var(--color-outgoing); background: #fbf1e8; }
+  .stamp::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: currentColor; flex-shrink: 0; }
+  .stamp-in { color: var(--color-incoming); background: #eef6f5; border-color: #c4e0dd; }
+  .stamp-out { color: var(--color-outgoing); background: #fbf1e8; border-color: #efd5bd; }
 
   /* Ruled burgundy paper (login panel) */
   .ruled-ink {
     background-color: var(--color-ink);
-    background-image:
-      repeating-linear-gradient(to bottom, transparent 0 35px, rgba(212, 170, 128, 0.13) 35px 36px),
-      radial-gradient(120% 80% at 100% 0%, rgba(212, 170, 128, 0.22), transparent 60%);
+    background-image: radial-gradient(120% 90% at 100% 0%, rgba(212, 170, 128, 0.16), transparent 60%);
   }
   .gold-rule { height: 3px; background: linear-gradient(to left, var(--color-seal), var(--color-iph-gold-base) 50%, var(--color-seal)); }
+}
+
+/* ---------- shared by the coding pages ---------- */
+@layer components {
+  .page-title {
+    font-family: var(--font-serif);
+    font-size: 1.625rem;
+    line-height: 1.3;
+    font-weight: 700;
+    color: var(--color-ink);
+    text-wrap: balance;
+  }
+  html[lang="en"] .page-title { letter-spacing: -0.02em; }
+  /* Every page uses the same frame and header: .page > .page-head (title, lead | actions) */
+  .page { max-width: 1400px; margin-inline: auto; padding: 1.5rem 1rem 2rem; }
+  @media (min-width: 640px) { .page { padding: 2rem 1.5rem 2.5rem; } }
+  @media (min-width: 1024px) { .page { padding-inline: 2rem; } }
+  .page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; }
+  @media (min-width: 640px) { .page-head { margin-bottom: 1.75rem; } }
+  .page-head > :first-child { flex: 1 1 16rem; min-width: 0; }
+  .page-title { position: relative; padding-bottom: 0.55rem; }
+  .page-title::after { content: ""; position: absolute; inset-inline-start: 0; bottom: 0; width: 2.5rem; height: 3px; border-radius: 2px; background: var(--color-seal); }
+  .page-lead { margin-top: 0.65rem; font-size: 0.9375rem; color: var(--color-text-muted); max-width: 70ch; }
+  .section-title { font-family: var(--font-serif); font-size: 1.0625rem; font-weight: 700; color: var(--color-ink); }
+
+  .field {
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.55rem 0.8rem;
+    font-size: 0.9375rem;
+    color: var(--color-text);
+    background: #fff;
+    border: 1px solid var(--color-rule-strong);
+    border-radius: 8px;
+    box-shadow: inset 0 1px 1px rgba(48, 10, 21, 0.03);
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+  }
+  .field::placeholder { color: #8f8073; }
+  .field:disabled { background: var(--color-slate-50); color: var(--color-text-muted); cursor: not-allowed; }
+  .field[aria-invalid="true"] { border-color: #c0392b; }
+  .field:hover { border-color: #bfae97; }
+  .field:focus { outline: none; border-color: var(--color-seal); box-shadow: 0 0 0 3px rgba(170, 122, 81, 0.2); }
+  .field-sm { min-height: 2.25rem; padding: 0.35rem 0.6rem; font-size: 0.875rem; border-radius: 7px; }
+  .label { display: block; font-size: 0.8125rem; font-weight: 600; color: var(--color-slate-700); margin-bottom: 0.375rem; }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+    min-height: 2.75rem; padding: 0 1.05rem;
+    font-size: 0.875rem; font-weight: 700; border-radius: 8px;
+    border: 1px solid transparent;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+    white-space: nowrap;
+  }
+  @media (pointer: fine) { .btn { min-height: 2.5rem; } }
+  .btn:active:not(:disabled) { box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12); }
+  .btn:disabled { opacity: 0.5; }
+  .btn-primary { background: var(--color-ink); color: #fff; box-shadow: 0 1px 2px rgba(48, 10, 21, 0.25); }
+  .btn-primary:hover:not(:disabled) { background: var(--color-ink-hover); }
+  .btn-gold { background: var(--color-iph-gold-base); color: var(--color-iph-burgundy-active); }
+  .btn-gold:hover:not(:disabled) { background: var(--color-iph-gold-light); }
+  /* Secondary: outlined on the sheet colour */
+  .btn-quiet { background: var(--color-sheet); color: var(--color-ink); border-color: var(--color-rule-strong); }
+  .btn-quiet:hover:not(:disabled) { background: var(--color-iph-gold-cream); border-color: var(--color-seal); }
+  .btn-success { background: #13704f; color: #fff; box-shadow: 0 1px 2px rgba(10, 60, 40, 0.25); }
+  .btn-success:hover:not(:disabled) { background: #0e5b40; }
+  .btn-danger { background: #b42318; color: #fff; }
+  .btn-danger:hover:not(:disabled) { background: #912018; }
+  .btn-sm { min-height: 2.25rem; padding: 0 0.75rem; font-size: 0.8125rem; border-radius: 7px; }
+
+  .icon-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 2.25rem; height: 2.25rem; border-radius: 7px;
+    color: var(--color-slate-500);
+    transition: background-color 150ms ease, color 150ms ease;
+  }
+  @media (pointer: coarse) { .icon-btn { width: 2.75rem; height: 2.75rem; } }
+  .icon-btn:hover { background: var(--color-iph-gold-cream); color: var(--color-ink); }
+  .icon-btn-danger:hover { background: #fdecec; color: #b42318; }
+  .icon-btn-ok { color: #13704f; }
+  .icon-btn-ok:hover { background: #e6f4ee; color: #0e5b40; }
+
+  /* Row actions: visible on hover, keyboard focus, and always on touch screens */
+  .reveal { opacity: 0; transition: opacity 150ms ease; }
+  .group:hover .reveal, .group:focus-within .reveal { opacity: 1; }
+  @media (hover: none) { .reveal { opacity: 1; } }
+
+  .chip {
+    display: inline-flex; align-items: center;
+    padding: 0.0625rem 0.45rem; border-radius: 6px;
+    font-family: var(--font-mono); font-size: 0.75rem; font-weight: 600;
+    background: var(--color-slate-100); color: var(--color-slate-700);
+    border: 1px solid var(--color-rule);
+    white-space: nowrap;
+    direction: ltr;
+  }
+  .chip-ink { background: #f6e9ec; color: var(--color-ink); border-color: #ead3d9; }
+  .chip-gold { background: #f8efe2; color: var(--color-seal-text); border-color: #ecdcc4; }
+
+  /* Document codes are always read left to right */
+  .code-mono { font-family: var(--font-mono); font-weight: 600; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; }
+
+  /* Issued code ticket: perforated edge and punched notches */
+  .ticket {
+    position: relative;
+    background: var(--color-sheet);
+    border: 1.5px dashed var(--color-rule-strong);
+    border-radius: 16px;
+  }
+  .ticket::before, .ticket::after {
+    content: ""; position: absolute; top: 50%; width: 22px; height: 22px; margin-top: -11px;
+    border-radius: 999px; background: var(--color-paper); border: 1.5px dashed var(--color-rule-strong);
+  }
+  .ticket::before { inset-inline-start: -12px; clip-path: inset(0 0 0 50%); }
+  .ticket::after { inset-inline-end: -12px; clip-path: inset(0 50% 0 0); }
+  [dir="rtl"] .ticket::before { clip-path: inset(0 50% 0 0); }
+  [dir="rtl"] .ticket::after { clip-path: inset(0 0 0 50%); }
+
+  .fade-in { animation: fade-in 200ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

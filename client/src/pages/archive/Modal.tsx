@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 import { X } from 'lucide-react';
+import { t, dir } from '../../i18n';
 
 type Props = { title: string; onClose: () => void; children: ReactNode; wide?: boolean };
 
@@ -18,7 +19,7 @@ const Modal = ({ title, onClose, children, wide }: Props) => {
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-stretch sm:items-start justify-center bg-[#2a1d18]/45 sm:backdrop-blur-[2px] overflow-y-auto overscroll-contain sm:py-10 sm:px-4" dir="rtl">
+    <div className="fixed inset-0 z-[60] flex items-stretch sm:items-start justify-center bg-[#2a1d18]/45 sm:backdrop-blur-[2px] overflow-y-auto overscroll-contain sm:py-10 sm:px-4" dir={dir}>
       <div
         role="dialog"
         aria-modal="true"
@@ -27,7 +28,7 @@ const Modal = ({ title, onClose, children, wide }: Props) => {
       >
         <div className="sticky top-0 z-10 bg-sheet flex items-center justify-between gap-3 px-4 sm:px-6 pt-[calc(0.75rem+env(safe-area-inset-top))] sm:pt-5 pb-3 sm:pb-4 border-b border-rule sm:rounded-t-[14px]">
           <h3 className="register-title text-lg sm:text-xl min-w-0">{title}</h3>
-          <button onClick={onClose} className="w-11 h-11 shrink-0 inline-flex items-center justify-center rounded-lg text-text-muted hover:text-ink hover:bg-iph-gold-cream transition-colors" aria-label="إغلاق">
+          <button onClick={onClose} className="w-11 h-11 shrink-0 inline-flex items-center justify-center rounded-lg text-text-muted hover:text-ink hover:bg-iph-gold-cream transition-colors" aria-label={t('إغلاق', 'Close')}>
             <X className="w-5 h-5" />
           </button>
         </div>

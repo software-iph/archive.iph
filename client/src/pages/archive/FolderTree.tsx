@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronLeft, Folder as FolderIcon, FolderOpen } from 'lucide-react';
+import { ChevronDown, ChevronRight, Folder as FolderIcon, FolderOpen } from 'lucide-react';
 import type { Folder } from './archiveApi';
+import { t } from '../../i18n';
 
 type Props = {
   folders: Folder[];
@@ -30,22 +31,22 @@ const FolderTree = ({ folders, selectedId, onSelect }: Props) => {
           tabIndex={0}
           aria-selected={isSelected}
           aria-expanded={kids.length > 0 ? isOpen : undefined}
-          className={`relative flex items-center gap-1.5 min-h-10 pl-2 rounded-lg cursor-pointer text-sm transition-colors duration-150 ${
+          className={`relative flex items-center gap-1.5 min-h-10 pe-2 rounded-lg cursor-pointer text-sm transition-colors duration-150 ${
             isSelected ? 'bg-ink text-white font-semibold shadow-sm' : 'text-text hover:bg-iph-gold-cream'
           }`}
-          style={{ paddingRight: `${depth * 18 + 6}px` }}
+          style={{ paddingInlineStart: `${depth * 18 + 6}px` }}
           onClick={() => onSelect(folder.id)}
           onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(folder.id); } }}
         >
-          {depth > 0 && <span className="absolute top-0 bottom-0 border-r border-dashed border-rule-strong" style={{ right: `${depth * 18 - 6}px` }} aria-hidden="true" />}
+          {depth > 0 && <span className="absolute top-0 bottom-0 border-s border-dashed border-rule-strong" style={{ insetInlineStart: `${depth * 18 - 6}px` }} aria-hidden="true" />}
           {kids.length > 0 ? (
             <button
               type="button"
               onClick={e => { e.stopPropagation(); toggle(folder.id); }}
               className="w-6 h-6 inline-flex items-center justify-center rounded hover:bg-black/10"
-              aria-label={isOpen ? 'طي' : 'توسيع'}
+              aria-label={isOpen ? t('طي', 'Collapse') : t('توسيع', 'Expand')}
             >
-              {isOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
+              {isOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5 rtl:-scale-x-100" />}
             </button>
           ) : (
             <span className="w-6 inline-block" />
@@ -63,9 +64,9 @@ const FolderTree = ({ folders, selectedId, onSelect }: Props) => {
 
   const roots = childrenOf(null);
   if (roots.length === 0) {
-    return <p className="text-sm text-text-muted text-center py-8">لا توجد مجلدات متاحة لك</p>;
+    return <p className="text-sm text-text-muted text-center py-8">{t('لا توجد مجلدات متاحة لك', 'No folders available to you')}</p>;
   }
-  return <ul role="tree" aria-label="المجلدات" className="space-y-0.5">{roots.map(r => renderNode(r, 0))}</ul>;
+  return <ul role="tree" aria-label={t('المجلدات', 'Folders')} className="space-y-0.5">{roots.map(r => renderNode(r, 0))}</ul>;
 };
 
 export default FolderTree;

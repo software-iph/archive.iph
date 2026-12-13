@@ -1,4 +1,4 @@
-// أرشيف البريد — standalone archive server.
+// IPH system server: mail archive (أرشيف البريد) + document coding system (نظام الترميز).
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
@@ -10,6 +10,8 @@ import jwt from "jsonwebtoken";
 import { registerArchiveRoutes } from "./archive";
 import { registerMfa } from "./mfa";
 import { microsoftEnabled, registerMicrosoft } from "./microsoft";
+import { registerCodeRoutes } from "./codes";
+import { say } from "./lang";
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) {
@@ -47,15 +49,17 @@ const IP_WINDOW_MIN = 15;
 const accountFails = new Map<string, { count: number; until: number }>();
 const ipFails = new Map<string, { count: number; since: number }>();
 
-const lockMessage = (until: number) =>
-  `محاولات كثيرة خاطئة. حاول بعد ${Math.max(1, Math.ceil((until - Date.now()) / 60_000))} دقيقة`;
+const lockMessage = (req: any, until: number) => {
+  const min = Math.max(1, Math.ceil((until - Date.now()) / 60_000));
+  return say(req, `محاولات كثيرة خاطئة. حاول بعد ${min} دقيقة`, `Too many wrong attempts. Try again in ${min} minute${min === 1 ? "" : "s"}`);
+};
 
-const loginBlocked = (email: string, ip: string) => {
+const loginBlocked = (req: any, email: string, ip: string) => {
   const a = accountFails.get(email);
-  if (a && a.until > Date.now()) return lockMessage(a.until);
+  if (a && a.until > Date.now()) return lockMessage(req, a.until);
   const i = ipFails.get(ip);
   if (i && i.count >= IP_MAX_FAILS && Date.now() - i.since < IP_WINDOW_MIN * 60_000) {
-    return lockMessage(i.since + IP_WINDOW_MIN * 60_000);
+    return lockMessage(req, i.since + IP_WINDOW_MIN * 60_000);
   }
   return null;
 };
@@ -80,21 +84,21 @@ const mfa = registerMfa(app, prisma, JWT_SECRET, user => {
 // Verifies the token and reloads the user, so disabled accounts are refused at once.
 const authenticate = async (req: any, res: any, next: any) => {
   const token = req.header("Authorization")?.replace("Bearer ", "");
-  if (!token) return res.status(401).json({ error: "يجب تسجيل الدخول" });
+  if (!token) return res.status(401).json({ error: say(req, "يجب تسجيل الدخول", "Please sign in") });
   let payload: any;
   try {
     payload = jwt.verify(token, JWT_SECRET);
     if (typeof payload !== "object" || !payload.exp || payload.purpose) throw new Error("not a session token");
   } catch {
-    return res.status(401).json({ error: "انتهت الجلسة، سجل الدخول مرة أخرى" });
+    return res.status(401).json({ error: say(req, "انتهت الجلسة، سجل الدخول مرة أخرى", "Your session has ended. Please sign in again") });
   }
   const user = await prisma.user.findUnique({ where: { id: Number(payload.id) }, select: { id: true, role: true, isActive: true, tokenVersion: true } });
-  if (!user || !user.isActive) return res.status(401).json({ error: "الحساب غير موجود أو موقوف" });
+  if (!user || !user.isActive) return res.status(401).json({ error: say(req, "الحساب غير موجود أو موقوف", "The account does not exist or is disabled") });
   // Password changed, authenticator reset or account disabled since this sign-in.
-  if ((payload.tv ?? 0) !== user.tokenVersion) return res.status(401).json({ error: "انتهت الجلسة، سجل الدخول مرة أخرى" });
+  if ((payload.tv ?? 0) !== user.tokenVersion) return res.status(401).json({ error: say(req, "انتهت الجلسة، سجل الدخول مرة أخرى", "Your session has ended. Please sign in again") });
   // Admins and folder owners must have passed the authenticator step (e.g. someone who became an owner after signing in).
   if (payload.mfa !== true && (await mfa.requiresMfa(user))) {
-    return res.status(401).json({ error: "يجب تفعيل التحقق بخطوتين. سجل الدخول مرة أخرى", code: "MFA_REQUIRED" });
+    return res.status(401).json({ error: say(req, "يجب تفعيل التحقق بخطوتين. سجل الدخول مرة أخرى", "Two-step sign-in is required. Please sign in again"), code: "MFA_REQUIRED" });
   }
   req.user = user;
   req.sessionMfa = payload.mfa === true;
@@ -104,24 +108,26 @@ const authenticate = async (req: any, res: any, next: any) => {
 app.post("/api/auth/login", async (req, res) => {
   try {
     const { email, password } = req.body || {};
-    if (!email || !password) return res.status(400).json({ error: "البريد الإلكتروني أو كلمة المرور غير صحيحة" });
+    if (!email || !password) return res.status(400).json({ error: say(req, "البريد الإلكتروني أو كلمة المرور غير صحيحة", "Wrong email or password") });
     const key = String(email).trim().toLowerCase();
     const ip = req.ip || "unknown";
-    const blocked = loginBlocked(key, ip);
+    const blocked = loginBlocked(req, key, ip);
     if (blocked) return res.status(429).json({ error: blocked });
     const user = await prisma.user.findFirst({ where: { email: { equals: key, mode: "insensitive" } } });
     if (!user || !(await bcrypt.compare(String(password), user.password))) {
       const locked = recordLoginFail(key, ip);
       if (locked && user) archiveLog(user.id, "LOGIN_LOCKED", "user", user.id, user.createdById ?? user.id, { email: user.email, ip });
       return res.status(locked ? 429 : 400).json({
-        error: locked ? `محاولات كثيرة خاطئة. تم إيقاف الدخول لهذا الحساب ${ACCOUNT_LOCK_MIN} دقائق` : "البريد الإلكتروني أو كلمة المرور غير صحيحة",
+        error: locked
+          ? say(req, `محاولات كثيرة خاطئة. تم إيقاف الدخول لهذا الحساب ${ACCOUNT_LOCK_MIN} دقائق`, `Too many wrong attempts. Sign-in for this account is locked for ${ACCOUNT_LOCK_MIN} minutes`)
+          : say(req, "البريد الإلكتروني أو كلمة المرور غير صحيحة", "Wrong email or password"),
       });
     }
     accountFails.delete(key);
-    if (!user.isActive) return res.status(403).json({ error: "هذا الحساب موقوف" });
+    if (!user.isActive) return res.status(403).json({ error: say(req, "هذا الحساب موقوف", "This account is disabled") });
     // With Microsoft sign-in on, only main admins use a password.
     if (microsoftEnabled() && user.role !== "ADMIN") {
-      return res.status(400).json({ error: "استخدم زر «الدخول بحساب Microsoft»", code: "USE_MICROSOFT" });
+      return res.status(400).json({ error: say(req, "استخدم زر «الدخول بحساب Microsoft»", "Use the 'Sign in with Microsoft' button"), code: "USE_MICROSOFT" });
     }
     // Admins and folder owners continue to the authenticator step.
     if (await mfa.requiresMfa(user)) {
@@ -131,7 +137,7 @@ app.post("/api/auth/login", async (req, res) => {
     res.json(issueSession(user, false));
   } catch (e) {
     console.error(e);
-    res.status(500).json({ error: "فشل تسجيل الدخول" });
+    res.status(500).json({ error: say(req, "فشل تسجيل الدخول", "Sign-in failed") });
   }
 });
 
@@ -139,14 +145,14 @@ app.post("/api/auth/login", async (req, res) => {
 app.put("/api/auth/password", authenticate, async (req: any, res: any) => {
   const { currentPassword, newPassword } = req.body || {};
   if (microsoftEnabled() && req.user.role !== "ADMIN") {
-    return res.status(400).json({ error: "كلمة المرور تدار من حساب Microsoft الخاص بك" });
+    return res.status(400).json({ error: say(req, "كلمة المرور تدار من حساب Microsoft الخاص بك", "Your password is managed by your Microsoft account") });
   }
   const user = await prisma.user.findUnique({ where: { id: req.user.id } });
   if (!user || !(await bcrypt.compare(String(currentPassword || ""), user.password))) {
-    return res.status(400).json({ error: "كلمة المرور الحالية غير صحيحة" });
+    return res.status(400).json({ error: say(req, "كلمة المرور الحالية غير صحيحة", "Current password is wrong") });
   }
   if (String(newPassword || "").length < MIN_PASSWORD_LENGTH) {
-    return res.status(400).json({ error: `كلمة المرور ${MIN_PASSWORD_LENGTH} أحرف على الأقل` });
+    return res.status(400).json({ error: say(req, `كلمة المرور ${MIN_PASSWORD_LENGTH} أحرف على الأقل`, `Password must be at least ${MIN_PASSWORD_LENGTH} characters`) });
   }
   // Raising tokenVersion signs the account out everywhere else; this browser gets a new session.
   const updated = await prisma.user.update({
@@ -158,6 +164,7 @@ app.put("/api/auth/password", authenticate, async (req: any, res: any) => {
 });
 
 const { log: archiveLog } = registerArchiveRoutes(app, prisma, authenticate);
+registerCodeRoutes(app, prisma, authenticate, { log: archiveLog });
 
 registerMicrosoft(app, prisma, {
   authenticate,
@@ -169,11 +176,11 @@ registerMicrosoft(app, prisma, {
 app.use((err: any, req: any, res: any, next: any) => {
   console.error(err);
   if (res.headersSent) return next(err);
-  res.status(500).json({ error: "حدث خطأ في الخادم" });
+  res.status(500).json({ error: say(req, "حدث خطأ في الخادم", "Server error") });
 });
 
 // HOST=127.0.0.1 on the server, so only nginx can reach it. Default: all network cards (development).
 const HOST = process.env.HOST || "0.0.0.0";
 app.listen(PORT, HOST, () => {
-  console.log(`Archive server running on http://${HOST}:${PORT}`);
+  console.log(`IPH server running on http://${HOST}:${PORT}`);
 });
