@@ -45,7 +45,7 @@ const departmentFields: Record<string, FieldKind> = { name: "string", shortcut: 
 
 // Never send password hashes or authenticator secrets.
 const publicUserSelect = {
-  id: true, name: true, email: true, role: true, isActive: true, createdAt: true, updatedAt: true, departments: true,
+  id: true, name: true, email: true, role: true, isActive: true, createdAt: true, updatedAt: true, departments: true, documentControl: true,
 } as const;
 
 export function registerCodeRoutes(
@@ -252,12 +252,9 @@ export function registerCodeRoutes(
   };
 
   // The main admin publishes every T level; others only the levels ticked for them in User management.
-  // A code of any other T level is requested and only generated once approved.
+  // Used for confidential documents: a confidential code of one of these levels skips the T approver.
   const mayPublish = async (user: { id: number; role: string }, tGroupId: number) =>
     user.role === "ADMIN" || (await prisma.tGroup.count({ where: { id: tGroupId, publishers: { some: { id: user.id } } } })) > 0;
-  // Who may approve a request. Today only the main admin; approvers per T level can be added here later.
-  const canApprove = (user: { role: string }, _request: { tGroupId: number }) => user.role === "ADMIN";
-
   // Checks that the person may make a code of this type for this department.
   const codeContext = async (userId: number, role: string, departmentId: number, documentTypeId: number) => {
     const user = await prisma.user.findUnique({
@@ -286,7 +283,7 @@ export function registerCodeRoutes(
     return { code, sequence, year };
   };
 
-  const createCode = async (ctx: CodeContext, title: string, creatorId: number) => {
+  const createCode = async (ctx: CodeContext, title: string, creatorId: number, status = "ACTIVE") => {
     const { department, docType } = ctx;
     // Two people generating at the same moment can pick the same number; the code is unique, so retry.
     for (let attempt = 0; attempt < MAX_GENERATE_ATTEMPTS; attempt++) {
@@ -295,7 +292,7 @@ export function registerCodeRoutes(
         return await prisma.document.create({
           data: {
             code, title, levelId: department.levelId, companyId: department.division.companyId, documentTypeId: docType.id,
-            divisionId: department.divisionId, departmentId: department.id, year, sequence, versionMajor: 1, versionMinor: 0, creatorId,
+            divisionId: department.divisionId, departmentId: department.id, year, sequence, versionMajor: 1, versionMinor: 0, creatorId, status,
           },
         });
       } catch (e) {
@@ -306,10 +303,15 @@ export function registerCodeRoutes(
     throw new CodeError(409, "تعذر حجز رقم فريد، حاول مرة أخرى", "Could not reserve a unique code, please try again");
   };
 
-  // New version of a document (only from its latest version).
-  const bumpDocument = async (doc: { id: number; code: string; title: string; levelId: number; companyId: number; documentTypeId: number; divisionId: number; departmentId: number; year: string; sequence: number; versionMajor: number; versionMinor: number; creatorId: number }, type: "major" | "minor") => {
+  // New version of a document (only from its latest version). Withdrawn / rejected versions (VOID) are skipped,
+  // and their numbers are never given again.
+  const bumpDocument = async (doc: { id: number; code: string; title: string; levelId: number; companyId: number; documentTypeId: number; divisionId: number; departmentId: number; year: string; sequence: number; versionMajor: number; versionMinor: number; creatorId: number }, type: "major" | "minor", status = "ACTIVE") => {
+    const same = { departmentId: doc.departmentId, documentTypeId: doc.documentTypeId, year: doc.year, sequence: doc.sequence };
+    if (await prisma.document.count({ where: { ...same, status: "DRAFT" } })) {
+      throw new CodeError(409, "يوجد إصدار جديد لهذا المستند في مسار الاعتماد", "A new version of this document is already in its workflow");
+    }
     const latest = await prisma.document.findFirst({
-      where: { departmentId: doc.departmentId, documentTypeId: doc.documentTypeId, year: doc.year, sequence: doc.sequence },
+      where: { ...same, status: { not: "VOID" } },
       orderBy: [{ versionMajor: "desc" }, { versionMinor: "desc" }],
     });
     if (latest && (latest.versionMajor > doc.versionMajor || (latest.versionMajor === doc.versionMajor && latest.versionMinor > doc.versionMinor))) {
@@ -317,8 +319,13 @@ export function registerCodeRoutes(
         `يوجد إصدار أحدث (${latest.versionMajor}.${latest.versionMinor}): ${latest.code}. أنشئ الإصدار الجديد منه.`,
         `A newer version (${latest.versionMajor}.${latest.versionMinor}) already exists: ${latest.code}. Create the new version from that one.`);
     }
-    const newMajor = type === "major" ? doc.versionMajor + 1 : doc.versionMajor;
-    const newMinor = type === "major" ? 0 : doc.versionMinor + 1;
+    // Skip any number already taken (also by a cancelled version).
+    const taken = await prisma.document.findMany({ where: same, select: { versionMajor: true, versionMinor: true } });
+    let newMajor = type === "major" ? doc.versionMajor + 1 : doc.versionMajor;
+    let newMinor = type === "major" ? 0 : doc.versionMinor + 1;
+    while (taken.some(t => t.versionMajor === newMajor && t.versionMinor === newMinor)) {
+      if (type === "major") newMajor++; else newMinor++;
+    }
     const parts = doc.code.split("-");
     parts[parts.length - 1] = `${newMajor}.${newMinor}`;
     try {
@@ -326,7 +333,7 @@ export function registerCodeRoutes(
         data: {
           code: parts.join("-"), title: doc.title, levelId: doc.levelId, companyId: doc.companyId, documentTypeId: doc.documentTypeId,
           divisionId: doc.divisionId, departmentId: doc.departmentId, year: doc.year, sequence: doc.sequence,
-          versionMajor: newMajor, versionMinor: newMinor, creatorId: doc.creatorId,
+          versionMajor: newMajor, versionMinor: newMinor, creatorId: doc.creatorId, status,
         },
       });
     } catch (e) {
@@ -344,164 +351,21 @@ export function registerCodeRoutes(
       const ctx = await codeContext(req.user.id, req.user.role, Number(departmentId), Number(documentTypeId));
       const needsApproval = !(await mayPublish(req.user, ctx.docType.tGroupId));
       if (preview) return res.json({ previewCode: (await nextCode(ctx, 0)).code, needsApproval });
-      if (needsApproval) throw new CodeError(403, "هذا المستوى يحتاج إلى اعتماد: أرسل طلبا بدلا من ذلك", "This T level needs approval: send a request instead");
-      res.json({ document: await createCode(ctx, title, req.user.id) });
+      // Every new code goes through its workflow (POST /api/code-requests).
+      throw new CodeError(400, "أنشئ الرمز عبر مسار الاعتماد", "Create the code through its workflow");
     } catch (e) { sendCodeError(req, res, e, "تعذر إنشاء الرمز", "Failed to generate code"); }
   });
 
-  // ---------- approval requests ----------
-  const requestInclude = {
-    documentType: { select: { id: true, name: true, code: true } },
-    tGroup: { select: { id: true, name: true, value: true } },
-    department: { select: { id: true, name: true, shortcut: true } },
-    requestedBy: { select: { id: true, name: true, email: true } },
-    decidedBy: { select: { id: true, name: true, email: true } },
-    document: { select: { id: true, code: true, title: true, archiveRecordId: true } },
-    sourceDocument: { select: { id: true, code: true } },
-  } as const;
-  const noteOf = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 500) : null);
-
-  app.post("/api/code-requests", ...coder, async (req: any, res: any) => {
-    try {
-      const { documentTypeId, departmentId } = req.body || {};
-      const title = typeof req.body?.title === "string" ? req.body.title.trim() : "";
-      if (!departmentId) return res.status(400).json({ error: say(req, "اختر الإدارة", "departmentId is required") });
-      if (!title) return res.status(400).json({ error: say(req, "العنوان مطلوب", "Title is required") });
-      const ctx = await codeContext(req.user.id, req.user.role, Number(departmentId), Number(documentTypeId));
-      if (await mayPublish(req.user, ctx.docType.tGroupId)) {
-        throw new CodeError(400, "يمكنك إنشاء هذا الرمز مباشرة دون طلب", "You can generate this code directly, no request needed");
-      }
-      const request = await prisma.codeRequest.create({
-        data: {
-          kind: "NEW", title, note: noteOf(req.body?.note), documentTypeId: ctx.docType.id, tGroupId: ctx.docType.tGroupId,
-          departmentId: ctx.department.id, requestedById: req.user.id,
-        },
-        include: requestInclude,
-      });
-      await opts.log(req.user.id, "CODE_REQUEST", "codeRequest", request.id, null, { title, type: request.documentType.name, t: `T${request.tGroup.value}` });
-      res.json(request);
-    } catch (e) { sendCodeError(req, res, e, "تعذر إرسال الطلب", "Could not send the request"); }
-  });
-
-  app.post("/api/documents/:id/bump-version", ...coder, async (req: any, res: any) => {
-    try {
-      const { type } = req.body || {};
-      if (type !== "major" && type !== "minor") return res.status(400).json({ error: "type must be 'major' or 'minor'" });
-      const doc = await prisma.document.findUnique({ where: { id: Number(req.params.id) }, include: { documentType: true } });
-      if (!doc) return res.status(404).json({ error: say(req, "غير موجود", "Not found") });
-      if (req.user.role !== "ADMIN" && doc.creatorId !== req.user.id) {
-        return res.status(403).json({ error: say(req, "يمكنك إنشاء إصدارات لمستنداتك فقط", "You can only create new versions of your own documents") });
-      }
-      if (!(await mayPublish(req.user, doc.documentType.tGroupId))) {
-        // Not this person's T level: the new version waits for approval.
-        if (await prisma.codeRequest.count({ where: { sourceDocumentId: doc.id, status: "PENDING" } })) {
-          throw new CodeError(409, "يوجد طلب إصدار جديد لهذا المستند بانتظار الاعتماد", "A new-version request for this document is already waiting for approval");
-        }
-        const request = await prisma.codeRequest.create({
-          data: {
-            kind: type === "major" ? "MAJOR" : "MINOR", title: doc.title, documentTypeId: doc.documentTypeId, tGroupId: doc.documentType.tGroupId,
-            departmentId: doc.departmentId, sourceDocumentId: doc.id, requestedById: req.user.id,
-          },
-          include: requestInclude,
-        });
-        await opts.log(req.user.id, "CODE_REQUEST", "codeRequest", request.id, null, { title: doc.title, from: doc.code, kind: request.kind, t: `T${request.tGroup.value}` });
-        return res.status(202).json({ pending: true, request });
-      }
-      res.json(await bumpDocument(doc, type));
-    } catch (e) { sendCodeError(req, res, e, "تعذر إنشاء الإصدار", "Failed to update version"); }
-  });
-
-  // scope=review: every request (the approver's list); otherwise the person's own requests.
-  app.get("/api/code-requests", authenticate, async (req: any, res: any, next: any) => {
-    try {
-      const review = req.query.scope === "review" && canApprove(req.user, { tGroupId: 0 });
-      res.json(await prisma.codeRequest.findMany({
-        where: review ? {} : { requestedById: req.user.id },
-        include: requestInclude,
-        orderBy: { createdAt: "desc" },
-        take: 500,
-      }));
-    } catch (e) { next(e); }
-  });
-
-  app.get("/api/code-requests/count", authenticate, async (req: any, res: any, next: any) => {
-    try {
-      res.json({
-        review: canApprove(req.user, { tGroupId: 0 }) ? await prisma.codeRequest.count({ where: { status: "PENDING" } }) : 0,
-        mine: await prisma.codeRequest.count({ where: { requestedById: req.user.id, status: "PENDING" } }),
-      });
-    } catch (e) { next(e); }
-  });
-
-  const loadRequest = async (id: number) => {
-    const request = await prisma.codeRequest.findUnique({ where: { id }, include: { requestedBy: true } });
-    if (!request) throw new CodeError(404, "الطلب غير موجود", "Request not found");
-    return request;
-  };
-  const decided = () => new CodeError(409, "تم البت في هذا الطلب من قبل", "This request was already decided");
-
-  app.post("/api/code-requests/:id/approve", authenticate, async (req: any, res: any) => {
-    try {
-      const request = await loadRequest(Number(req.params.id));
-      if (!canApprove(req.user, request)) throw new CodeError(403, "ليس لديك صلاحية الاعتماد", "You cannot approve requests");
-      // Claim the request first, so two approvers can't both generate a code.
-      const claimed = await prisma.codeRequest.updateMany({
-        where: { id: request.id, status: "PENDING" },
-        data: { status: "APPROVED", decidedById: req.user.id, decidedAt: new Date() },
-      });
-      if (!claimed.count) throw decided();
-      let document;
-      try {
-        if (request.kind === "NEW") {
-          const ctx = await codeContext(request.requestedById, request.requestedBy.role, request.departmentId, request.documentTypeId);
-          document = await createCode(ctx, request.title, request.requestedById);
-        } else {
-          const source = request.sourceDocumentId ? await prisma.document.findUnique({ where: { id: request.sourceDocumentId } }) : null;
-          if (!source) throw new CodeError(404, "المستند الأصلي غير موجود", "The original document no longer exists");
-          document = await bumpDocument(source, request.kind === "MAJOR" ? "major" : "minor");
-        }
-      } catch (e) {
-        await prisma.codeRequest.update({ where: { id: request.id }, data: { status: "PENDING", decidedById: null, decidedAt: null } });
-        throw e;
-      }
-      const updated = await prisma.codeRequest.update({ where: { id: request.id }, data: { documentId: document.id }, include: requestInclude });
-      await opts.log(req.user.id, "CODE_APPROVE", "codeRequest", request.id, null, { title: request.title, code: document.code, requestedBy: request.requestedBy.email });
-      res.json(updated);
-    } catch (e) { sendCodeError(req, res, e, "تعذر اعتماد الطلب", "Could not approve the request"); }
-  });
-
-  app.post("/api/code-requests/:id/reject", authenticate, async (req: any, res: any) => {
-    try {
-      const request = await loadRequest(Number(req.params.id));
-      if (!canApprove(req.user, request)) throw new CodeError(403, "ليس لديك صلاحية الاعتماد", "You cannot approve requests");
-      const reason = noteOf(req.body?.reason);
-      const done = await prisma.codeRequest.updateMany({
-        where: { id: request.id, status: "PENDING" },
-        data: { status: "REJECTED", decidedById: req.user.id, decidedAt: new Date(), reason },
-      });
-      if (!done.count) throw decided();
-      await opts.log(req.user.id, "CODE_REJECT", "codeRequest", request.id, null, { title: request.title, reason, requestedBy: request.requestedBy.email });
-      res.json(await prisma.codeRequest.findUnique({ where: { id: request.id }, include: requestInclude }));
-    } catch (e) { sendCodeError(req, res, e, "تعذر رفض الطلب", "Could not reject the request"); }
-  });
-
-  // The person who asked can withdraw a request that is still waiting.
-  app.post("/api/code-requests/:id/cancel", authenticate, async (req: any, res: any) => {
-    try {
-      const request = await loadRequest(Number(req.params.id));
-      if (request.requestedById !== req.user.id) throw new CodeError(403, "يمكنك سحب طلباتك فقط", "You can only withdraw your own requests");
-      const done = await prisma.codeRequest.updateMany({ where: { id: request.id, status: "PENDING" }, data: { status: "CANCELLED", decidedAt: new Date() } });
-      if (!done.count) throw decided();
-      await opts.log(req.user.id, "CODE_REQUEST_CANCEL", "codeRequest", request.id, null, { title: request.title });
-      res.json({ success: true });
-    } catch (e) { sendCodeError(req, res, e, "تعذر سحب الطلب", "Could not withdraw the request"); }
-  });
+  // The workflow routes (code requests, new versions) are in workflow.ts.
 
   app.get("/api/documents", ...coder, async (req: any, res: any, next: any) => {
     try {
       res.json(await prisma.document.findMany({
         where: req.user.role === "ADMIN" ? {} : { creatorId: req.user.id },
-        include: { creator: { select: { id: true, name: true, email: true } }, documentType: true, department: true },
+        include: {
+          creator: { select: { id: true, name: true, email: true } }, documentType: true, department: true,
+          request: { select: { id: true, stage: true, confidential: true } },
+        },
         orderBy: { createdAt: "desc" },
       }));
     } catch (e) { next(e); }
@@ -512,6 +376,9 @@ export function registerCodeRoutes(
       if (req.user.role !== "ADMIN") {
         const doc = await prisma.document.findUnique({ where: { id: Number(req.params.id) } });
         if (doc?.creatorId !== req.user.id) return res.status(403).json({ error: say(req, "غير مسموح", "Unauthorized") });
+      }
+      if (await prisma.codeRequest.count({ where: { OR: [{ documentId: Number(req.params.id) }, { sourceDocumentId: Number(req.params.id) }] } })) {
+        return res.status(400).json({ error: say(req, "هذا الرمز له مسار اعتماد ولا يُحذف؛ اسحب الطلب بدلا من ذلك", "This code has a workflow and cannot be deleted; withdraw the request instead") });
       }
       await prisma.document.delete({ where: { id: Number(req.params.id) } });
       res.json({ success: true });
@@ -543,5 +410,5 @@ export function registerCodeRoutes(
     }
   });
 
-  return { canCode };
+  return { canCode, codeContext, createCode, bumpDocument, mayPublish, CodeError };
 }

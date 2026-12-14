@@ -11,6 +11,8 @@ import { registerArchiveRoutes } from "./archive";
 import { registerMfa } from "./mfa";
 import { microsoftEnabled, registerMicrosoft } from "./microsoft";
 import { registerCodeRoutes } from "./codes";
+import { registerWorkflowRoutes } from "./workflow";
+import { registerNotificationRoutes } from "./notifications";
 import { say } from "./lang";
 
 const JWT_SECRET = process.env.JWT_SECRET;
@@ -163,8 +165,11 @@ app.put("/api/auth/password", authenticate, async (req: any, res: any) => {
   res.json({ success: true, ...issueSession(updated, req.sessionMfa === true) });
 });
 
-const { log: archiveLog } = registerArchiveRoutes(app, prisma, authenticate);
-registerCodeRoutes(app, prisma, authenticate, { log: archiveLog });
+const archiveApi = registerArchiveRoutes(app, prisma, authenticate);
+const archiveLog = archiveApi.log;
+const codesApi = registerCodeRoutes(app, prisma, authenticate, { log: archiveApi.log });
+const { notify } = registerNotificationRoutes(app, prisma, authenticate);
+registerWorkflowRoutes(app, prisma, authenticate, codesApi, archiveApi, notify);
 
 registerMicrosoft(app, prisma, {
   authenticate,

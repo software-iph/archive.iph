@@ -8,6 +8,7 @@ import {
 import { currentUser, logout } from '../api';
 import { isAr, setLang, t } from '../i18n';
 import Modal from '../pages/archive/Modal';
+import { NotificationBell } from './notifications';
 import { API, AUTH_API, auth, errorText, inputClass, labelClass, primaryBtn, secondaryBtn } from '../pages/archive/archiveApi';
 
 type NavLink = { path: string; label: string; short?: string; icon: ComponentType<{ className?: string }>; exact?: boolean; badge?: number };
@@ -24,6 +25,7 @@ const Navbar = () => {
   const user = currentUser();
   const isAdmin = user?.role === 'ADMIN';
   const canCode = !!user?.canCode || isAdmin;
+  const docControl = !!user?.documentControl || isAdmin;
   const [isOwner, setIsOwner] = useState(isAdmin);
   const [pwOpen, setPwOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -37,9 +39,10 @@ const Navbar = () => {
     // Departments may have changed since sign-in: refresh access to the coding system.
     axios.get('/api/users/me', auth()).then(r => {
       const fresh = !!r.data?.canCode;
+      const dc = !!r.data?.documentControl;
       const stored = currentUser();
-      if (stored && stored.canCode !== fresh) {
-        localStorage.setItem('user', JSON.stringify({ ...stored, canCode: fresh }));
+      if (stored && (stored.canCode !== fresh || !!stored.documentControl !== dc)) {
+        localStorage.setItem('user', JSON.stringify({ ...stored, canCode: fresh, documentControl: dc }));
         window.location.reload();
       }
     }).catch(() => {});
@@ -48,20 +51,22 @@ const Navbar = () => {
   // Close menus when the page changes.
   useEffect(() => { setMenuOpen(false); setMoreOpen(false); }, [location.pathname]);
   useEffect(() => {
-    if (!canCode) return;
-    const load = () => axios.get('/api/code-requests/count', auth()).then(r => setWaiting(isAdmin ? r.data.review : r.data.mine)).catch(() => {});
+    if (!canCode && !docControl) return;
+    const load = () => axios.get('/api/code-requests/count', auth()).then(r => setWaiting(r.data.action)).catch(() => {});
     load();
     window.addEventListener('code-requests-changed', load);
     return () => window.removeEventListener('code-requests-changed', load);
   }, [location.pathname]);
 
   const sections: Section[] = [
-    ...(canCode ? [{
-      key: 'codes', label: t('الترميز', 'Coding'), icon: Hash, base: '/codes', home: '/codes',
+    ...(canCode || docControl ? [{
+      key: 'codes', label: t('الرقم المرجعي', 'Reference number'), icon: Hash, base: '/codes', home: canCode ? '/codes' : '/codes/requests',
       links: [
-        { path: '/codes', label: t('المستندات', 'Documents'), icon: FileText, exact: true },
-        { path: '/codes/new', label: t('إنشاء رمز', 'Generate code'), short: t('رمز جديد', 'New code'), icon: FilePlus2 },
-        { path: '/codes/requests', label: t('طلبات الاعتماد', 'Approvals'), short: t('الطلبات', 'Requests'), icon: ClipboardCheck, badge: waiting },
+        ...(canCode ? [
+          { path: '/codes', label: t('المستندات', 'Documents'), icon: FileText, exact: true },
+          { path: '/codes/new', label: t('إنشاء رمز', 'Generate code'), short: t('رمز جديد', 'New code'), icon: FilePlus2 },
+        ] : []),
+        { path: '/codes/requests', label: t('مسار الاعتماد', 'Workflow'), short: t('الاعتماد', 'Workflow'), icon: ClipboardCheck, badge: waiting },
       ],
     }] : []),
     {
@@ -94,7 +99,9 @@ const Navbar = () => {
   // Phone bottom bar: the most used pages, the rest are under "More".
   const primary: NavLink[] = canCode
     ? [sections[0].links[0], sections[0].links[1], sections.find(s => s.key === 'archive')!.links[0]]
-    : sections.find(s => s.key === 'archive')!.links.slice(0, 3);
+    : docControl
+      ? [sections[0].links[0], ...sections.find(s => s.key === 'archive')!.links.slice(0, 2)]
+      : sections.find(s => s.key === 'archive')!.links.slice(0, 3);
   const primaryPaths = new Set(primary.map(l => l.path));
   const moreActive = !primary.some(isActive);
 
@@ -142,6 +149,7 @@ const Navbar = () => {
             )}
 
             <div className="flex items-center gap-1 md:gap-2">
+              <NotificationBell />
               <button
                 onClick={() => setLang(isAr ? 'en' : 'ar')}
                 className="h-10 px-2.5 md:px-3 inline-flex items-center gap-1.5 rounded-lg text-sm font-semibold text-iph-gold-light hover:text-white hover:bg-white/10 transition-colors"

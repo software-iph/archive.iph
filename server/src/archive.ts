@@ -34,18 +34,19 @@ const ALLOWED_FILES: Record<string, string[]> = {
 const GENERIC_TYPES = ["application/octet-stream", "application/zip", "application/x-zip-compressed"];
 
 type SessionUser = { id: number; role: string };
+export const DC_SYSTEM = "DOC_CONTROL";
 type Perms = { view: boolean; add: boolean; edit: boolean; delete: boolean; manage: boolean };
 const NONE: Perms = { view: false, add: false, edit: false, delete: false, manage: false };
 const ALL: Perms = { view: true, add: true, edit: true, delete: true, manage: true };
 
 // Carries the Arabic message (message) and its English version (en); the handler picks one by X-Lang.
-class HttpError extends Error {
+export class HttpError extends Error {
   constructor(public status: number, message: string, public en: string = message) { super(message); }
   textFor(req: any) { return say(req, this.message, this.en); }
 }
 
 // Multer reads file names as latin1; convert so Arabic names are kept.
-const fixFileName = (name: string) => {
+export const fixFileName = (name: string) => {
   try {
     const utf8 = Buffer.from(name, "latin1").toString("utf8");
     return utf8.includes("�") ? name : utf8;
@@ -78,7 +79,7 @@ const upload = multer({
 });
 
 // Run multer and turn its errors into clear messages.
-const receiveFiles: RequestHandler = (req, res, next) => {
+export const receiveFiles: RequestHandler = (req, res, next) => {
   upload.array("files", MAX_FILES_PER_UPLOAD)(req, res, (err: any) => {
     if (!err) return next();
     if (err instanceof HttpError) return res.status(err.status).json({ error: err.textFor(req) });
@@ -88,11 +89,11 @@ const receiveFiles: RequestHandler = (req, res, next) => {
   });
 };
 
-const removeUploaded = (files: Express.Multer.File[] | undefined) => {
+export const removeUploaded = (files: Express.Multer.File[] | undefined) => {
   for (const f of files || []) fs.promises.unlink(f.path).catch(() => {});
 };
 
-const storedNameOf = (f: Express.Multer.File) => path.relative(UPLOAD_ROOT, f.path).split(path.sep).join("/");
+export const storedNameOf = (f: Express.Multer.File) => path.relative(UPLOAD_ROOT, f.path).split(path.sep).join("/");
 
 export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authenticate: RequestHandler) {
   // Reads text from PDF / Word files in the background so the search can look inside them.
@@ -113,6 +114,13 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     const byId = new Map(folders.map(f => [f.id, f]));
     const grants = user.role === "ADMIN" ? [] : await prisma.folderPermission.findMany({ where: { userId: user.id } });
     const grantByFolder = new Map(grants.map(g => [g.folderId, g]));
+    // Document Control sees every folder (confidential records stay hidden, see secretFilter)
+    // and adds / edits in the Document Control folder.
+    const docControl = user.role !== "ADMIN" && !!(await prisma.user.findUnique({ where: { id: user.id }, select: { documentControl: true } }))?.documentControl;
+    const inDcTree = (folderId: number) => {
+      for (let f = byId.get(folderId); f; f = f.parentId ? byId.get(f.parentId) : undefined) if (f.system === DC_SYSTEM) return true;
+      return false;
+    };
 
     const perms = (folderId: number): Perms => {
       const folder = byId.get(folderId);
@@ -129,6 +137,10 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
           p.delete ||= g.canDelete;
         }
       }
+      if (docControl) {
+        p.view = true;
+        if (inDcTree(folderId)) { p.add = true; p.edit = true; }
+      }
       return p;
     };
     const descendants = (folderId: number): number[] => {
@@ -143,6 +155,24 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     };
     const visibleIds = () => folders.filter(f => perms(f.id).view).map(f => f.id);
     return { folders, byId, perms, descendants, visibleIds };
+  };
+
+  // Confidential records: only the people listed on the record (requester, approver) and the main admin.
+  const secretFilter = (user: SessionUser): Prisma.ArchiveRecordWhereInput =>
+    user.role === "ADMIN" ? {} : { OR: [{ confidential: false }, { viewerIds: { has: user.id } }] };
+  const maySee = (user: SessionUser, rec: { confidential: boolean; viewerIds: number[] }) =>
+    user.role === "ADMIN" || !rec.confidential || rec.viewerIds.includes(user.id);
+
+  // The Document Control archive folder (made on first use, owned by the main admin).
+  const dcFolder = async () => {
+    const existing = await prisma.archiveFolder.findFirst({ where: { system: DC_SYSTEM }, orderBy: { id: "asc" } });
+    if (existing && !existing.deletedAt) return existing;
+    if (existing) return prisma.archiveFolder.update({ where: { id: existing.id }, data: { deletedAt: null } });
+    const admin = await prisma.user.findFirst({ where: { role: "ADMIN", isActive: true }, orderBy: { id: "asc" } });
+    if (!admin) throw new HttpError(500, "لا يوجد مدير نظام", "No main admin account");
+    return prisma.archiveFolder.create({
+      data: { name: "مراقبة الوثائق — Document Control", system: DC_SYSTEM, ownerId: admin.id, createdById: admin.id },
+    });
   };
 
   const ensure = (ok: boolean, message = "ليس لديك صلاحية لهذا الإجراء", en = "You don't have permission for this action") => {
@@ -183,6 +213,7 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     res.json({
       isAdmin: user.role === "ADMIN",
       isOwner: user.role === "ADMIN" || (await isOwnerOfAnything(user.id)),
+      documentControl: user.role === "ADMIN" || !!(await prisma.user.findUnique({ where: { id: user.id }, select: { documentControl: true } }))?.documentControl,
     });
   }));
 
@@ -197,7 +228,7 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     });
     const ownerById = new Map(owners.map(o => [o.id, o]));
     const counts = await prisma.archiveRecord.groupBy({
-      by: ["folderId"], where: { deletedAt: null, folderId: { in: [...visible] } }, _count: true,
+      by: ["folderId"], where: { deletedAt: null, folderId: { in: [...visible] }, ...secretFilter(user) }, _count: true,
     });
     const countBy = new Map(counts.map(c => [c.folderId, c._count]));
     res.json(acc.folders.filter(f => visible.has(f.id)).map(f => ({
@@ -205,6 +236,7 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
       name: f.name,
       // If the parent is not visible, show the folder at the top level.
       parentId: f.parentId && visible.has(f.parentId) ? f.parentId : null,
+      system: f.system,
       owner: ownerById.get(f.ownerId) || null,
       recordCount: countBy.get(f.id) || 0,
       perms: acc.perms(f.id),
@@ -339,6 +371,7 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
   const adminUserSelect = {
     ...userSelect,
     departments: { select: { id: true, name: true, shortcut: true } },
+    documentControl: true,
     publishTGroups: { select: { id: true, value: true, name: true } },
     folderPermissions: {
       where: { folder: { deletedAt: null } },
@@ -407,9 +440,10 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     // Code access (departments) is given by the main admin only. Users that folder owners create are archive-only.
     const departmentIds = user.role === "ADMIN" ? idList(req.body?.departmentIds) ?? [] : [];
     const publishTGroupIds = user.role === "ADMIN" ? idList(req.body?.publishTGroupIds) ?? [] : [];
+    const documentControl = user.role === "ADMIN" && req.body?.documentControl === true;
     const created = await prisma.user.create({
       data: {
-        name, email, password: await bcrypt.hash(password, 10), role, createdById: user.id,
+        name, email, password: await bcrypt.hash(password, 10), role, createdById: user.id, documentControl,
         departments: { connect: departmentIds.map(id => ({ id })) },
         publishTGroups: { connect: publishTGroupIds.map(id => ({ id })) },
       },
@@ -499,6 +533,9 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     if (departmentIds) { data.departments = { set: departmentIds.map(d => ({ id: d })) }; changes.departments = departmentIds.length; }
     const publishTGroupIds = user.role === "ADMIN" ? idList(req.body?.publishTGroupIds) : undefined;
     if (publishTGroupIds) { data.publishTGroups = { set: publishTGroupIds.map(d => ({ id: d })) }; changes.publishT = publishTGroupIds.length; }
+    if (user.role === "ADMIN" && typeof req.body?.documentControl === "boolean" && req.body.documentControl !== target.documentControl) {
+      data.documentControl = req.body.documentControl; changes.documentControl = data.documentControl;
+    }
     // A new password, a role change or disabling the account ends the person's open sessions.
     if (data.password || data.isActive === false || changes.role) data.tokenVersion = { increment: 1 };
 
@@ -545,6 +582,7 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     const dup = await prisma.archiveRecord.findFirst({
       where: {
         deletedAt: null,
+        copyOfId: null, // the Document Control copy carries the same reference on purpose
         referenceNumber: { equals: ref, mode: "insensitive" },
         ...(exceptId ? { NOT: { id: exceptId } } : {}),
       },
@@ -559,14 +597,14 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     if (ref) await prisma.document.updateMany({ where: { code: { equals: ref, mode: "insensitive" } }, data: { archiveRecordId: recordId } });
   };
 
-  const loadRecord = async (id: number) => {
+  const loadRecord = async (id: number, user?: SessionUser) => {
     const rec = await prisma.archiveRecord.findFirst({ where: { id, deletedAt: null }, include: recordInclude });
-    if (!rec) throw new HttpError(404, "السجل غير موجود", "Record not found");
+    if (!rec || (user && !maySee(user, rec))) throw new HttpError(404, "السجل غير موجود", "Record not found");
     return rec;
   };
 
   // Filters shared by the list, the Excel export and the summary page.
-  const recordFilter = (query: any, acc: Awaited<ReturnType<typeof accessFor>>) => {
+  const recordFilter = (query: any, acc: Awaited<ReturnType<typeof accessFor>>, user: SessionUser) => {
     let folderIds: number[];
     if (query.folderId) {
       const fid = Number(query.folderId);
@@ -576,7 +614,7 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
       folderIds = acc.visibleIds();
     }
 
-    const where: Prisma.ArchiveRecordWhereInput = { deletedAt: null, folderId: { in: folderIds } };
+    const where: Prisma.ArchiveRecordWhereInput = { deletedAt: null, folderId: { in: folderIds }, AND: [secretFilter(user)] };
     const q = typeof query.q === "string" ? cleanQuery(query.q) : "";
     if (q) {
       where.OR = [
@@ -597,7 +635,7 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
   app.get(`${R}/records`, authenticate, handle(async (req, res) => {
     const user: SessionUser = req.user;
     const acc = await accessFor(user);
-    const { where, q } = recordFilter(req.query, acc);
+    const { where, q } = recordFilter(req.query, acc, user);
 
     const take = Math.min(Number(req.query.limit) || 50, 200);
     const page = Math.max(Number(req.query.page) || 1, 1);
@@ -626,7 +664,7 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
   app.get(`${R}/records/export`, authenticate, handle(async (req, res) => {
     const user: SessionUser = req.user;
     const acc = await accessFor(user);
-    const { where, q } = recordFilter(req.query, acc);
+    const { where, q } = recordFilter(req.query, acc, user);
     const oldestFirst = req.query.sort === "asc";
     const MAX_ROWS = 10_000;
     const rows = await prisma.archiveRecord.findMany({
@@ -801,7 +839,7 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
   app.get(`${R}/stats`, authenticate, handle(async (req, res) => {
     const user: SessionUser = req.user;
     const acc = await accessFor(user);
-    const { where, folderIds } = recordFilter({ ...req.query, recursive: "1" }, acc);
+    const { where, folderIds } = recordFilter({ ...req.query, recursive: "1" }, acc, user);
 
     const [incoming, outgoing, files] = await Promise.all([
       prisma.archiveRecord.count({ where: { ...where, mailType: "INCOMING" } }),
@@ -851,7 +889,7 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
 
   app.get(`${R}/records/:id`, authenticate, handle(async (req, res) => {
     const user: SessionUser = req.user;
-    const rec = await loadRecord(Number(req.params.id));
+    const rec = await loadRecord(Number(req.params.id), user);
     const acc = await accessFor(user);
     ensure(acc.perms(rec.folderId).view);
     res.json({ ...rec, perms: acc.perms(rec.folderId) });
@@ -892,7 +930,7 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
 
   app.put(`${R}/records/:id`, authenticate, handle(async (req, res) => {
     const user: SessionUser = req.user;
-    const rec = await loadRecord(Number(req.params.id));
+    const rec = await loadRecord(Number(req.params.id), user);
     const acc = await accessFor(user);
     ensure(acc.perms(rec.folderId).edit, "ليس لديك صلاحية التعديل", "You don't have permission to edit");
     const data = parseRecord(req.body, true);
@@ -921,7 +959,7 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     const updated = await prisma.archiveRecord.update({
       where: { id: rec.id }, data: { ...data, updatedById: user.id }, include: recordInclude,
     });
-    if (changes.referenceNumber) await linkCode(rec.id, updated.referenceNumber);
+    if (changes.referenceNumber && !rec.copyOfId) await linkCode(rec.id, updated.referenceNumber);
     await log(user.id, "RECORD_UPDATE", "record", rec.id, acc.byId.get(rec.folderId)!.ownerId, {
       referenceNumber: updated.referenceNumber, changes,
     });
@@ -930,7 +968,7 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
 
   app.delete(`${R}/records/:id`, authenticate, handle(async (req, res) => {
     const user: SessionUser = req.user;
-    const rec = await loadRecord(Number(req.params.id));
+    const rec = await loadRecord(Number(req.params.id), user);
     const acc = await accessFor(user);
     ensure(acc.perms(rec.folderId).delete, "ليس لديك صلاحية الحذف", "You don't have permission to delete");
     // Soft delete: the record and its files stay in the database and on disk.
@@ -946,7 +984,7 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
   app.post(`${R}/records/:id/files`, authenticate, receiveFiles, handle(async (req, res) => {
     const user: SessionUser = req.user;
     const files = (req.files as Express.Multer.File[]) || [];
-    const rec = await loadRecord(Number(req.params.id));
+    const rec = await loadRecord(Number(req.params.id), user);
     const acc = await accessFor(user);
     ensure(acc.perms(rec.folderId).edit, "ليس لديك صلاحية التعديل", "You don't have permission to edit");
     if (!files.length) throw new HttpError(400, "اختر ملفا", "Choose a file");
@@ -962,15 +1000,15 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     res.json(await loadRecord(rec.id));
   }));
 
-  const loadFile = async (id: number) => {
+  const loadFile = async (id: number, user: SessionUser) => {
     const file = await prisma.archiveFile.findFirst({ where: { id, deletedAt: null }, include: { record: true } });
-    if (!file || file.record.deletedAt) throw new HttpError(404, "الملف غير موجود", "File not found");
+    if (!file || file.record.deletedAt || !maySee(user, file.record)) throw new HttpError(404, "الملف غير موجود", "File not found");
     return file;
   };
 
   app.delete(`${R}/files/:id`, authenticate, handle(async (req, res) => {
     const user: SessionUser = req.user;
-    const file = await loadFile(Number(req.params.id));
+    const file = await loadFile(Number(req.params.id), user);
     const acc = await accessFor(user);
     ensure(acc.perms(file.record.folderId).edit, "ليس لديك صلاحية التعديل", "You don't have permission to edit");
     const remaining = await prisma.archiveFile.count({ where: { recordId: file.recordId, deletedAt: null } });
@@ -984,7 +1022,7 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
 
   app.get(`${R}/files/:id`, authenticate, handle(async (req, res) => {
     const user: SessionUser = req.user;
-    const file = await loadFile(Number(req.params.id));
+    const file = await loadFile(Number(req.params.id), user);
     const acc = await accessFor(user);
     ensure(acc.perms(file.record.folderId).view);
 
@@ -1052,7 +1090,8 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     const user: SessionUser = req.user;
     if (!(await canCodeUser(user))) return res.json([]);
     const docs = await prisma.document.findMany({
-      where: user.role === "ADMIN" ? {} : { creatorId: user.id },
+      // Codes in a workflow are archived by it; withdrawn / rejected codes are never used.
+      where: { status: "ACTIVE", request: null, ...(user.role === "ADMIN" ? {} : { creatorId: user.id }) },
       select: { id: true, code: true, title: true, createdAt: true, documentType: { select: { name: true } } },
       orderBy: { createdAt: "desc" },
     });
@@ -1142,6 +1181,7 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     const doc = await prisma.document.findUnique({ where: { id: documentId }, include: { documentType: true } });
     if (!doc) throw new HttpError(404, "المستند غير موجود", "Document not found");
     ensure(user.role === "ADMIN" || doc.creatorId === user.id, "يمكنك أرشفة الرموز التي أنشأتها فقط", "You can only archive codes you generated");
+    if (doc.status === "VOID") throw new HttpError(400, "هذا الرمز ملغى", "This code was cancelled");
     const val = (k: string, max = 300) => text(body?.[k], [k, k], false, max) || "";
     const date = new Date(String(body?.date || ""));
     if (!body?.date || isNaN(date.getTime())) throw new HttpError(400, "الحقل مطلوب: التاريخ", "Required field: Date");
@@ -1183,6 +1223,9 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     if (!folder) throw new HttpError(400, "اختر المجلد", "Choose a folder");
     ensure(acc.perms(folderId).add, "ليس لديك صلاحية الإضافة في هذا المجلد", "You don't have permission to add to this folder");
     const { doc, out, date, f } = await buildLetter(user, Number(req.params.id), req.body);
+    if (doc.status !== "ACTIVE" || (await prisma.codeRequest.count({ where: { documentId: doc.id } }))) {
+      throw new HttpError(400, "هذا الرمز يمر بمسار الاعتماد ويُؤرشف عند اكتماله", "This code is in its workflow and is archived when it completes");
+    }
     if (doc.archiveRecordId) {
       const existing = await prisma.archiveRecord.findFirst({ where: { id: doc.archiveRecordId, deletedAt: null } });
       if (existing) throw new HttpError(409, "هذا الرمز مؤرشف من قبل", "This code is already archived");
@@ -1226,5 +1269,8 @@ export function registerArchiveRoutes(app: Express, prisma: PrismaClient, authen
     }
   }));
 
-  return { log };
+  return {
+    log,
+    flow: { accessFor, buildLetter, indexer, recordInclude, ensureUniqueReference, dcFolder, handle, linkCode },
+  };
 }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { Link } from 'react-router-dom';
-import { Archive, CheckCircle2, Download, FileText } from 'lucide-react';
+import { Archive, CheckCircle2, Download, FileText, Paperclip } from 'lucide-react';
 import Modal from '../archive/Modal';
 import DateInput from '../archive/DateInput';
 import { API, auth, errorText, type Folder } from '../archive/archiveApi';
@@ -39,8 +39,15 @@ type Fields = {
 
 // The form that opens when a generated code is archived: date and code are filled in,
 // the person writes the letter (English, Arabic or both) and it is saved as a Word file in their folder.
-const ArchiveLetter = ({ doc, onClose, onArchived }: { doc: CodeDoc; onClose: () => void; onArchived?: (recordId: number) => void }) => {
-  const { loaded, writable } = useArchiveFolders();
+// With flowRequestId (a code in its workflow) the filled Word file is attached to that request instead.
+const ArchiveLetter = ({ doc, onClose, onArchived, flowRequestId, onAttached }: {
+  doc: CodeDoc; onClose: () => void; onArchived?: (recordId: number) => void;
+  flowRequestId?: number; onAttached?: (request: any) => void;
+}) => {
+  const inFlow = flowRequestId !== undefined;
+  const folders = useArchiveFolders();
+  const loaded = inFlow || folders.loaded;
+  const writable = inFlow ? [] : folders.writable;
   const me = JSON.parse(localStorage.getItem('user') || '{}');
   const myName: string = me?.name || '';
   const [folderId, setFolderId] = useState('');
@@ -65,7 +72,8 @@ const ArchiveLetter = ({ doc, onClose, onArchived }: { doc: CodeDoc; onClose: ()
     setError('');
     setBusy('word');
     try {
-      const res = await axios.post(`${API}/documents/${doc.id}/letter`, payload(), { ...auth(), responseType: 'blob' });
+      const url0 = inFlow ? `/api/code-requests/${flowRequestId}/letter?preview=1` : `${API}/documents/${doc.id}/letter`;
+      const res = await axios.post(url0, payload(), { ...auth(), responseType: 'blob' });
       const url = URL.createObjectURL(res.data);
       const a = document.createElement('a');
       a.href = url;
@@ -84,6 +92,12 @@ const ArchiveLetter = ({ doc, onClose, onArchived }: { doc: CodeDoc; onClose: ()
     setError('');
     setBusy('archive');
     try {
+      if (inFlow) {
+        const res = await axios.post(`/api/code-requests/${flowRequestId}/letter`, payload(), auth());
+        onAttached?.(res.data);
+        onClose();
+        return;
+      }
       const res = await axios.post(`${API}/documents/${doc.id}/archive`, payload(), auth());
       setDone({ id: res.data.id, folder: res.data.folder?.name || '' });
       onArchived?.(res.data.id);
@@ -131,10 +145,10 @@ const ArchiveLetter = ({ doc, onClose, onArchived }: { doc: CodeDoc; onClose: ()
   }
 
   return (
-    <Modal title={t('أرشفة الرمز كرسالة', 'Archive the code as a letter')} onClose={onClose} wide>
+    <Modal title={inFlow ? t('تعبئة نموذج الرسالة', 'Fill the letter form') : t('أرشفة الرمز كرسالة', 'Archive the code as a letter')} onClose={onClose} wide>
       {!loaded ? (
         <p className="text-center text-text-muted py-10">{t('جار التحميل...', 'Loading...')}</p>
-      ) : writable.length === 0 ? (
+      ) : !inFlow && writable.length === 0 ? (
         <div className="text-center py-8 space-y-2">
           <p className="font-semibold text-ink">{t('لا يوجد مجلد يمكنك الإضافة إليه', 'There is no folder you can add to')}</p>
           <p className="text-sm text-text-muted">{t('اطلب من مدير النظام أو مالك المجلد صلاحية «إضافة» على مجلد.', 'Ask the main admin or a folder owner for “Add” access to a folder.')}</p>
@@ -152,7 +166,7 @@ const ArchiveLetter = ({ doc, onClose, onArchived }: { doc: CodeDoc; onClose: ()
           </div>
 
           <div className="grid sm:grid-cols-2 gap-4">
-            <div>
+            {!inFlow && <div>
               <label className="label" htmlFor="al-folder">{t('حفظ في المجلد', 'Save in folder')}<span className="text-rose-600"> *</span></label>
               <select id="al-folder" className="field" required value={folderId} onChange={e => setFolderId(e.target.value)}>
                 <option value="" disabled>{t('اختر المجلد...', 'Choose the folder...')}</option>
@@ -160,7 +174,7 @@ const ArchiveLetter = ({ doc, onClose, onArchived }: { doc: CodeDoc; onClose: ()
                   <option key={folder.id} value={folder.id}>{'  '.repeat(depth)}{depth ? '└ ' : ''}{folder.name}</option>
                 ))}
               </select>
-            </div>
+            </div>}
             <div>
               <span className="label">{t('التاريخ', 'Date')}<span className="text-rose-600"> *</span></span>
               <DateInput value={date} onChange={setDate} required ariaLabel={t('التاريخ', 'Date')} />
@@ -185,9 +199,15 @@ const ArchiveLetter = ({ doc, onClose, onArchived }: { doc: CodeDoc; onClose: ()
             <button type="button" className="btn btn-quiet" onClick={downloadWord} disabled={!!busy}>
               <Download className="w-4 h-4" aria-hidden="true" />{busy === 'word' ? t('جار التجهيز...', 'Preparing...') : t('معاينة ملف Word', 'Preview the Word file')}
             </button>
-            <button type="submit" className="btn btn-primary sm:min-w-40" disabled={!!busy}>
-              <Archive className="w-4 h-4" aria-hidden="true" />{busy === 'archive' ? t('جار الأرشفة...', 'Archiving...') : t('أرشفة', 'Archive')}
-            </button>
+            {inFlow ? (
+              <button type="submit" className="btn btn-primary sm:min-w-40" disabled={!!busy}>
+                <Paperclip className="w-4 h-4" aria-hidden="true" />{busy === 'archive' ? t('جار الإرفاق...', 'Attaching...') : t('إرفاق بالطلب', 'Attach to the request')}
+              </button>
+            ) : (
+              <button type="submit" className="btn btn-primary sm:min-w-40" disabled={!!busy}>
+                <Archive className="w-4 h-4" aria-hidden="true" />{busy === 'archive' ? t('جار الأرشفة...', 'Archiving...') : t('أرشفة', 'Archive')}
+              </button>
+            )}
           </div>
         </form>
       )}

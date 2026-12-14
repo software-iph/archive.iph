@@ -11,6 +11,8 @@ import ArchiveSummary from './pages/archive/ArchiveSummary';
 import Dashboard from './pages/codes/Dashboard';
 import CodeGenerator from './pages/codes/CodeGenerator';
 import Requests from './pages/codes/Requests';
+import RequestDetail from './pages/codes/RequestDetail';
+import Notifications from './pages/Notifications';
 import AdminPanel from './pages/codes/AdminPanel';
 import CompanyLevel from './pages/codes/admin/CompanyLevel';
 import DepartmentDivision from './pages/codes/admin/DepartmentDivision';
@@ -26,6 +28,8 @@ function App() {
   const signedIn = (page: ReactElement) => (isAuthenticated ? page : <Navigate to="/login" />);
   // Coding pages: admins and people with a department; others go to the archive (the server checks too).
   const coding = (page: ReactElement) => (!isAuthenticated ? <Navigate to="/login" /> : canCode ? page : <Navigate to="/archive" />);
+  // The workflow pages: also Document Control, who may have no department.
+  const flow = (page: ReactElement) => (!isAuthenticated ? <Navigate to="/login" /> : canCode || user?.documentControl ? page : <Navigate to="/archive" />);
   const adminOnly = (page: ReactElement) => (!isAuthenticated ? <Navigate to="/login" /> : isAdmin ? page : <Navigate to={homePath()} />);
 
   return (
@@ -40,7 +44,8 @@ function App() {
             {/* Coding system */}
             <Route path="/codes" element={coding(<Dashboard />)} />
             <Route path="/codes/new" element={coding(<CodeGenerator />)} />
-            <Route path="/codes/requests" element={coding(<Requests />)} />
+            <Route path="/codes/requests" element={flow(<Requests />)} />
+            <Route path="/codes/requests/:id" element={flow(<RequestDetail />)} />
             <Route path="/admin" element={adminOnly(<AdminPanel />)} />
             <Route path="/admin/company-level" element={adminOnly(<CompanyLevel />)} />
             <Route path="/admin/department-division" element={adminOnly(<DepartmentDivision />)} />
@@ -48,6 +53,7 @@ function App() {
             <Route path="/admin/users" element={adminOnly(<Users />)} />
 
             {/* Mail archive */}
+            <Route path="/notifications" element={signedIn(<Notifications />)} />
             <Route path="/archive" element={signedIn(<ArchivePage />)} />
             <Route path="/archive/summary" element={signedIn(<ArchiveSummary />)} />
             <Route path="/archive/users" element={isAdmin ? <Navigate to="/admin/users" replace /> : signedIn(<ArchiveUsers />)} />

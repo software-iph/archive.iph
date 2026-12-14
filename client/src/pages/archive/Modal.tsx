@@ -19,20 +19,21 @@ const Modal = ({ title, onClose, children, wide }: Props) => {
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-stretch sm:items-start justify-center bg-[#2a1d18]/45 sm:backdrop-blur-[2px] overflow-y-auto overscroll-contain sm:py-10 sm:px-4" dir={dir}>
+    <div className="fixed inset-0 z-[60] flex items-stretch sm:items-center justify-center bg-[#2a1d18]/45 sm:backdrop-blur-[2px] sm:p-6" dir={dir}>
+      {/* The dialog keeps its size; only the body scrolls, so the title bar never has content above it. */}
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`sheet w-full min-h-full sm:min-h-0 !rounded-none sm:!rounded-[14px] !border-0 sm:!border ${wide ? 'sm:max-w-5xl' : 'sm:max-w-2xl'}`}
+        className={`sheet w-full h-full sm:h-auto sm:max-h-[calc(100dvh-3rem)] flex flex-col overflow-hidden !rounded-none sm:!rounded-[14px] !border-0 sm:!border ${wide ? 'sm:max-w-5xl' : 'sm:max-w-2xl'}`}
       >
-        <div className="sticky top-0 z-10 bg-sheet flex items-center justify-between gap-3 px-4 sm:px-6 pt-[calc(0.75rem+env(safe-area-inset-top))] sm:pt-5 pb-3 sm:pb-4 border-b border-rule sm:rounded-t-[14px]">
+        <div className="shrink-0 bg-sheet flex items-center justify-between gap-3 px-4 sm:px-6 pt-[calc(0.75rem+env(safe-area-inset-top))] sm:pt-5 pb-3 sm:pb-4 border-b border-rule">
           <h3 className="register-title text-lg sm:text-xl min-w-0">{title}</h3>
           <button onClick={onClose} className="w-11 h-11 shrink-0 inline-flex items-center justify-center rounded-lg text-text-muted hover:text-ink hover:bg-iph-gold-cream transition-colors" aria-label={t('إغلاق', 'Close')}>
             <X className="w-5 h-5" />
           </button>
         </div>
-        <div className="p-4 sm:p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:pb-6">{children}</div>
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:pb-6">{children}</div>
       </div>
     </div>
   );

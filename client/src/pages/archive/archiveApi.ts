@@ -28,6 +28,7 @@ export type ArchiveRecord = {
   mailType: 'INCOMING' | 'OUTGOING';
   party: string;
   referenceNumber: string;
+  confidential?: boolean; // seen only by the requester, the approver and the main admin
   subject: string;
   notes: string | null;
   letterDate: string;
@@ -56,6 +57,7 @@ export type ArchiveUser = {
   // Only in the main admin's list:
   departments?: { id: number; name: string; shortcut: string }[];
   publishTGroups?: { id: number; value: number; name: string }[];
+  documentControl?: boolean;
   folderPermissions?: FolderGrant[];
   ownedFolders?: { id: number; name: string }[];
 };

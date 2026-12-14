@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
-import { FolderOpen, KeyRound, Mail, Pencil, Search, ShieldCheck, ShieldOff, Trash2, UserPlus } from 'lucide-react';
+import { FileCheck2, FolderOpen, KeyRound, Mail, Pencil, Search, ShieldCheck, ShieldOff, Trash2, UserPlus } from 'lucide-react';
 import Modal from '../../archive/Modal';
 import { DirectorySearch, InviteDialog } from '../../archive/ArchiveUsers';
 import {
@@ -86,7 +86,10 @@ const Users = () => {
 
   // ----- small pieces shared by the table and the phone cards -----
   const roleChip = (u: ArchiveUser) => (
-    <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold whitespace-nowrap ${u.role === 'ADMIN' ? 'bg-ink text-iph-gold-light' : 'bg-slate-100 text-slate-600'}`}>{u.role === 'ADMIN' ? t('مدير النظام', 'Main admin') : t('مستخدم', 'User')}</span>
+    <span className="inline-flex flex-wrap gap-1">
+      <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold whitespace-nowrap ${u.role === 'ADMIN' ? 'bg-ink text-iph-gold-light' : 'bg-slate-100 text-slate-600'}`}>{u.role === 'ADMIN' ? t('مدير النظام', 'Main admin') : t('مستخدم', 'User')}</span>
+      {u.documentControl && u.role !== 'ADMIN' && <span className="px-2.5 py-0.5 rounded-full text-xs font-bold whitespace-nowrap bg-sky-50 text-sky-800 ring-1 ring-inset ring-sky-200">{t('مراقبة الوثائق', 'Document Control')}</span>}
+    </span>
   );
   const codeAccess = (u: ArchiveUser) => {
     const d = u.departments || [];
@@ -100,8 +103,8 @@ const Users = () => {
         </span>
         <span className="text-xs text-text-muted">
           {u.role === 'ADMIN'
-            ? t('ينشر كل المستويات', 'Publishes every T')
-            : pt.length ? t(`ينشر مباشرة: ${pt.map(x => 'T' + x.value).join('، ')}`, `Publishes: ${pt.map(x => 'T' + x.value).join(', ')}`) : t('كل المستويات باعتماد', 'Every T needs approval')}
+            ? t('يعتمد كل المستويات', 'Approves every T')
+            : pt.length ? t(`السري مباشرة: ${pt.map(x => 'T' + x.value).join('، ')}`, `Confidential direct: ${pt.map(x => 'T' + x.value).join(', ')}`) : t('كل المستويات عبر الاعتماد', 'Every T through approval')}
         </span>
       </span>
     );
@@ -256,6 +259,7 @@ const UserForm = ({ user, microsoft, isSelf, folders, departments, divisions, tG
   const [form, setForm] = useState({ name: user?.name || '', email: user?.email || '', password: '', role: user?.role || 'USER' });
   const [deptIds, setDeptIds] = useState<number[]>(user?.departments?.map(d => d.id) || []);
   const [publishT, setPublishT] = useState<number[]>(user?.publishTGroups?.map(g => g.id) || []);
+  const [documentControl, setDocumentControl] = useState(!!user?.documentControl);
   const [grants, setGrants] = useState<Record<number, FolderGrant>>(
     Object.fromEntries((user?.folderPermissions || []).map(g => [g.folderId, g])),
   );
@@ -300,6 +304,7 @@ const UserForm = ({ user, microsoft, isSelf, folders, departments, divisions, tG
       role: form.role,
       departmentIds: deptIds,
       publishTGroupIds: publishT,
+      documentControl: isAdminRole ? false : documentControl,
       grants: isAdminRole ? [] : Object.values(grants).filter(g => g.canView),
     };
     try {
@@ -395,10 +400,10 @@ const UserForm = ({ user, microsoft, isSelf, folders, departments, divisions, tG
 
               {/* Which T levels this person publishes directly; the rest are sent for approval. */}
               <div className="mt-4 pt-4 border-t border-dashed border-rule">
-                <p className="text-sm font-semibold text-ink">{t('النشر المباشر حسب المستوى T', 'Direct publishing by T level')}</p>
+                <p className="text-sm font-semibold text-ink">{t('المستندات السرية حسب المستوى T', 'Confidential documents by T level')}</p>
                 <p className="text-xs text-text-muted mt-0.5 mb-2.5">{isAdminRole
-                  ? t('مدير النظام ينشر كل المستويات ويعتمد طلبات الآخرين.', 'The main admin publishes every T level and approves the others’ requests.')
-                  : t('المستويات المحددة يُنشأ رمزها مباشرة. أي مستوى آخر يُرسل طلبا إلى مدير النظام للاعتماد.', 'Ticked levels get their code right away. Any other level sends a request to the main admin for approval.')}</p>
+                  ? t('مدير النظام هو معتمِد كل المستويات حاليا.', 'The main admin is the approver for every T level for now.')
+                  : t('كل مستند غير سري يمر بمراقبة الوثائق ومعتمِد T. المستند السري من المستويات المحددة يُؤرشف مباشرة دون معتمِد؛ وغيرها يذهب لمعتمِد T.', 'Every non-confidential document goes through Document Control and the T approver. A confidential document of a ticked level is archived straight away; other levels go to the T approver.')}</p>
                 {!isAdminRole && (
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                     {tGroups.map(g => (
@@ -414,6 +419,16 @@ const UserForm = ({ user, microsoft, isSelf, folders, departments, divisions, tG
               </div>
             </fieldset>
 
+        {!isAdminRole && (
+            <label className="flex items-start gap-3 rounded-xl border border-rule bg-sheet px-4 py-3 cursor-pointer has-[:checked]:border-sky-300 has-[:checked]:bg-sky-50/60">
+              <input type="checkbox" className="mt-1 w-4 h-4 accent-iph-burgundy shrink-0" checked={documentControl} onChange={e => setDocumentControl(e.target.checked)} />
+              <span>
+                <span className="flex items-center gap-1.5 font-semibold text-ink"><FileCheck2 className="w-4 h-4 text-seal-text" aria-hidden="true" />{t('مراقبة الوثائق (Document Control)', 'Document Control')}</span>
+                <span className="block text-xs text-text-muted mt-0.5 leading-relaxed">{t('يراجع مستند كل رمز جديد غير سري وينظمه ويعيد رفعه، ويعطي الاعتماد النهائي، ويرى كل سجلات الأرشيف غير السرية.',
+                  'Reviews, organises and re-uploads the document of every new non-confidential code, gives the final approval, and sees every archive record that is not confidential.')}</span>
+              </span>
+            </label>
+        )}
         {!isAdminRole && (
             /* 3. Archive folders (the main admin sees every folder) */
             <fieldset className={section}>

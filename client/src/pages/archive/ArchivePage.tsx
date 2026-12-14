@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
-import { Archive, ChevronDown, FilePlus2, FileSearch, FileSpreadsheet, FolderOpen, FolderPlus, Paperclip, Search, Settings } from 'lucide-react';
+import { Archive, ChevronDown, FilePlus2, FileSearch, FileSpreadsheet, FolderOpen, FolderPlus, Lock, Paperclip, Search, Settings } from 'lucide-react';
 import FolderTree from './FolderTree';
 import RecordForm from './RecordForm';
 import RecordView from './RecordView';
@@ -189,7 +189,7 @@ const ArchivePage = () => {
                     >
                       <span className="flex items-center gap-2.5">
                         <span className={stampClass(r.mailType)}>{MAIL_TYPE_LABEL[r.mailType]}</span>
-                        <span className="font-semibold text-ink tabular-nums truncate" dir="auto">{r.referenceNumber}</span>
+                        <span className="font-semibold text-ink tabular-nums truncate" dir="auto">{r.confidential && <Lock className="inline w-3.5 h-3.5 text-rose-700 me-1 -mt-0.5" aria-label={t('سري', 'Confidential')} />}{r.referenceNumber}</span>
                         <span className="ms-auto text-xs text-text-muted tabular-nums whitespace-nowrap">{formatDate(r.letterDate)}</span>
                       </span>
                       <span className="block mt-2 text-[15px] text-text leading-snug line-clamp-2">{r.subject}</span>
@@ -237,7 +237,7 @@ const ArchivePage = () => {
                       >
                         <td className="row-no">{(page - 1) * PAGE_SIZE + i + 1}</td>
                         <td><span className={stampClass(r.mailType)}>{MAIL_TYPE_LABEL[r.mailType]}</span></td>
-                        <td className="font-semibold text-ink tabular-nums whitespace-nowrap" dir="auto">{r.referenceNumber}</td>
+                        <td className="font-semibold text-ink tabular-nums whitespace-nowrap" dir="auto">{r.confidential && <Lock className="inline w-3.5 h-3.5 text-rose-700 me-1 -mt-0.5" aria-label={t('سري', 'Confidential')} />}{r.referenceNumber}</td>
                         <td>{r.party}</td>
                         <td className="max-w-xs">
                           <span className="line-clamp-2">{r.subject}</span>

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
-import { Link } from 'react-router-dom';
-import { Archive, Check, CheckCircle2, Clock, Copy, FilePlus2, FileText, KeyRound, RotateCcw, Send, ShieldCheck } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Check, FilePlus2, FileText, KeyRound, Lock, Send, ShieldCheck } from 'lucide-react';
 import SearchableSelect from '../../components/SearchableSelect';
 import { apiError } from '../../api';
 import { t } from '../../i18n';
-import ArchiveLetter, { useArchiveFolders, type CodeDoc } from './ArchiveLetter';
+import { FlowPath } from './flow';
 
 type Dept = { id: number; name: string; shortcut: string; divisionId: number; levelId: number };
 
@@ -31,17 +31,13 @@ const CodeGenerator = () => {
   const [userDepartments, setUserDepartments] = useState<Dept[]>([]);
   const [selectedDepartment, setSelectedDepartment] = useState('');
   const [error, setError] = useState('');
-  const [copied, setCopied] = useState(false);
-  // The saved code, for "archive it"
-  const [savedDoc, setSavedDoc] = useState<CodeDoc | null>(null);
-  const [archiving, setArchiving] = useState(false);
-  const [archived, setArchived] = useState(false);
-  const { writable } = useArchiveFolders();
-  // T levels this person publishes directly; any other T is sent for approval.
+  const navigate = useNavigate();
+  // T levels this person publishes directly (a confidential code of these levels skips the T approver).
   const [publishT, setPublishT] = useState<number[] | null>(null);
-  const [needsApproval, setNeedsApproval] = useState(false);
   const [note, setNote] = useState('');
-  const [requested, setRequested] = useState(false);
+  // Chosen from the start: a confidential document skips Document Control and is seen only by
+  // the requester and the approver.
+  const [confidential, setConfidential] = useState(false);
   // Only used to show the parts of the code while the form is filled in.
   const [levels, setLevels] = useState<any[]>([]);
   const [divisions, setDivisions] = useState<any[]>([]);
@@ -79,7 +75,6 @@ const CodeGenerator = () => {
         { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } }
       );
       setPreviewCode(res.data.previewCode);
-      setNeedsApproval(!!res.data.needsApproval);
       setGeneratedCode('');
     } catch (err) {
       setError(apiError(err, t('تعذرت معاينة الرمز.', 'Could not preview the code.')));
@@ -88,60 +83,29 @@ const CodeGenerator = () => {
     }
   };
 
-  const handleConfirm = async () => {
+  // Reserves the code (status DRAFT) and opens its workflow page.
+  const startFlow = async () => {
     setLoading(true);
     setError('');
     try {
-      const res = await axios.post(`/api/generate-code`,
-        { documentTypeId: selectedType, title, departmentId: selectedDepartment, preview: false },
+      const res = await axios.post(`/api/code-requests`,
+        { documentTypeId: selectedType, title, departmentId: selectedDepartment, note, confidential },
         { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } }
       );
-      setGeneratedCode(res.data.document.code);
-      setSavedDoc({ ...res.data.document, documentType: docTypes.find(d => String(d.id) === String(selectedType)) || null });
-      setArchived(false);
-      setPreviewCode('');
-    } catch (err) {
-      setError(apiError(err, t('تعذر حفظ الرمز. حاول مرة أخرى.', 'Could not save the code. Please try again.')));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const sendRequest = async () => {
-    setLoading(true);
-    setError('');
-    try {
-      await axios.post(`/api/code-requests`,
-        { documentTypeId: selectedType, title, departmentId: selectedDepartment, note },
-        { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } }
-      );
-      setRequested(true);
       window.dispatchEvent(new Event('code-requests-changed'));
-      setPreviewCode('');
+      navigate(`/codes/requests/${res.data.id}`);
     } catch (err) {
-      setError(apiError(err, t('تعذر إرسال الطلب. حاول مرة أخرى.', 'Could not send the request. Please try again.')));
+      setError(apiError(err, t('تعذر حجز الرمز. حاول مرة أخرى.', 'Could not reserve the code. Please try again.')));
     } finally {
       setLoading(false);
     }
   };
 
-  const startOver = () => {
-    setGeneratedCode(''); setPreviewCode(''); setTitle(''); setSelectedType(''); setSavedDoc(null); setArchived(false);
-    setRequested(false); setNote(''); setNeedsApproval(false);
-  };
-
-  const copyCode = async () => {
-    try {
-      await navigator.clipboard.writeText(generatedCode);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch { /* the code is selectable by hand */ }
-  };
-
-  const step = generatedCode || requested ? 3 : previewCode ? 2 : 1;
+  const step = previewCode ? 2 : 1;
   const chosenType = docTypes.find(d => String(d.id) === String(selectedType));
-  const typeNeedsApproval = !!chosenType && publishT !== null && !publishT.includes(chosenType.tGroupId);
-  const steps = [t('البيانات', 'Details'), t('المعاينة', 'Preview'), t('الحفظ', 'Saved')];
+  const tValue: number | undefined = chosenType?.tGroup?.value;
+  const confidentialDirect = confidential && !!chosenType && !!publishT?.includes(chosenType.tGroupId);
+  const steps = [t('البيانات', 'Details'), t('المعاينة', 'Preview'), t('مسار الاعتماد', 'Workflow')];
 
   // Parts of the code: from the server's code once previewed, otherwise from the choices made so far.
   const parts = useMemo(() => {
@@ -168,14 +132,14 @@ const CodeGenerator = () => {
 
   const filled = parts.filter(Boolean).length;
   const ready = !!selectedType && !!title.trim() && !!selectedDepartment;
-  const state = generatedCode ? 'saved' : requested ? 'requested' : previewCode ? 'preview' : 'draft';
+  const state = previewCode ? 'preview' : 'draft';
 
   return (
     <div className="page">
       <header className="page-head">
         <div>
           <h1 className="page-title">{t('إنشاء رمز مستند', 'Generate a document code')}</h1>
-          <p className="page-lead">{t('اختر الإدارة ونوع المستند، راجع الرمز، ثم احفظه.', 'Choose the department and document type, check the code, then save it.')}</p>
+          <p className="page-lead">{t('اختر الإدارة ونوع المستند، راجع الرمز، ثم احجزه ليبدأ مسار اعتماده.', 'Choose the department and document type, check the code, then reserve it to start its workflow.')}</p>
         </div>
         <Link to="/codes" className="btn btn-quiet self-start sm:self-auto">
           <FileText className="w-4 h-4" aria-hidden="true" />{t('كل المستندات', 'All documents')}
@@ -234,13 +198,6 @@ const CodeGenerator = () => {
                 group: type.tGroup ? `T${type.tGroup.value} - ${type.tGroup.name}` : undefined
               }))}
             />
-            {typeNeedsApproval && (
-              <p className="mt-2 flex items-start gap-1.5 text-xs font-medium text-amber-800">
-                <Clock className="w-3.5 h-3.5 mt-px shrink-0" aria-hidden="true" />
-                {t(`هذا النوع من المستوى T${chosenType.tGroup?.value ?? ''} يحتاج اعتماد مدير النظام. يُرسل طلبك ويُنشأ الرمز عند الاعتماد.`,
-                  `This type is T${chosenType.tGroup?.value ?? ''} and needs the main admin's approval. Your request is sent and the code is made once approved.`)}
-              </p>
-            )}
           </div>
 
           <div>
@@ -256,7 +213,18 @@ const CodeGenerator = () => {
             />
           </div>
 
-          {!previewCode && !generatedCode && !requested && (
+          <label className="flex items-start gap-3 rounded-xl border border-rule bg-paper/60 px-4 py-3 cursor-pointer has-[:checked]:border-rose-300 has-[:checked]:bg-rose-50/60">
+            <input type="checkbox" className="mt-1 h-4 w-4 accent-rose-700" checked={confidential}
+              disabled={!!previewCode} onChange={e => setConfidential(e.target.checked)} />
+            <span className="min-w-0">
+              <span className="flex items-center gap-1.5 font-semibold text-ink"><Lock className="w-4 h-4 text-rose-700" aria-hidden="true" />{t('مستند سري', 'Confidential document')}</span>
+              <span className="block text-xs text-text-muted mt-0.5 leading-relaxed">{t('لا يمر بمراقبة الوثائق ولا يُحفظ عندها. يراه صاحب الطلب ومعتمِد المستوى T فقط.',
+                'It does not go to Document Control and is not kept there. Only the requester and the T approver see it.')}</span>
+            </span>
+          </label>
+          {chosenType && !previewCode && <FlowPath confidential={confidential} t={tValue} direct={confidentialDirect} />}
+
+          {!previewCode && !generatedCode && (
             <button
               type="submit"
               disabled={loading || !ready}
@@ -276,17 +244,14 @@ const CodeGenerator = () => {
 
         {/* The code */}
         <section className="lg:sticky lg:top-[132px]" aria-live="polite">
-          <div className={`relative overflow-hidden rounded-[18px] p-6 sm:p-8 transition-colors duration-300 ${
-            state === 'saved' ? 'bg-[#0f4d39] text-white' : 'ruled-ink text-white'
-          }`}>
+          <div className="relative overflow-hidden rounded-[18px] p-6 sm:p-8 ruled-ink text-white">
             <div className="flex items-center justify-between gap-3">
               <span className="inline-flex items-center gap-2 text-xs font-semibold text-iph-gold-base">
                 <KeyRound className="w-4 h-4" aria-hidden="true" />
-                {state === 'saved' ? t('تم الحفظ', 'Saved') : state === 'requested' ? t('بانتظار الاعتماد', 'Waiting for approval') : state === 'preview' ? (needsApproval ? t('معاينة — يحتاج اعتمادا', 'Preview — needs approval') : t('معاينة — لم يحفظ بعد', 'Preview — not saved yet')) : t('رمز المستند', 'Document code')}
+                {state === 'preview' ? t('معاينة — لم يُحجز بعد', 'Preview — not reserved yet') : t('رمز المستند', 'Document code')}
               </span>
               {state === 'draft' && <span className="text-xs text-iph-gold-light/70 tabular-nums">{filled}/{PARTS.length}</span>}
-              {state === 'saved' && <CheckCircle2 className="w-6 h-6 text-emerald-300" aria-hidden="true" />}
-              {state === 'requested' && <Clock className="w-6 h-6 text-iph-gold-base" aria-hidden="true" />}
+              {confidential && <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/20 text-rose-100 ring-1 ring-rose-300/30 px-2 py-0.5 text-[11px] font-bold"><Lock className="w-3 h-3" aria-hidden="true" />{t('سري', 'Confidential')}</span>}
             </div>
 
             {/* Anatomy: every part of the code with its meaning */}
@@ -308,17 +273,10 @@ const CodeGenerator = () => {
               })}
             </ol>
 
-            {(state === 'preview' || state === 'saved') && (
+            {state === 'preview' && (
               <div className="mt-7 rounded-2xl border-[1.5px] border-dashed border-white/25 bg-white/[0.06] px-4 py-4 text-center">
-                <p className={`code-mono text-xl sm:text-2xl text-white break-all ${state === 'saved' ? 'select-all' : ''}`}>{generatedCode || previewCode}</p>
+                <p className="code-mono text-xl sm:text-2xl text-white break-all">{previewCode}</p>
                 {title && <p className="text-sm text-white/70 mt-2" dir="auto">{title}</p>}
-              </div>
-            )}
-
-            {state === 'requested' && (
-              <div className="mt-7 rounded-2xl border-[1.5px] border-dashed border-white/25 bg-white/[0.06] px-4 py-4 text-center">
-                <p className="text-white font-semibold" dir="auto">{title}</p>
-                <p className="text-sm text-iph-gold-light/80 mt-1.5">{t('يُحدد الرقم النهائي ويُحفظ الرمز عند الاعتماد.', 'The final number is set and the code saved when it is approved.')}</p>
               </div>
             )}
 
@@ -330,79 +288,22 @@ const CodeGenerator = () => {
             )}
           </div>
 
-          {state === 'preview' && needsApproval && (
+          {state === 'preview' && (
             <div className="sheet mt-4 p-5 fade-in">
-              <p className="font-semibold text-ink">{t('هذا المستوى يحتاج اعتماد مدير النظام', 'This T level needs the main admin’s approval')}</p>
-              <p className="text-sm text-text-muted mt-1">{t('أرسل الطلب الآن. عند الاعتماد يُنشأ الرمز باسمك ويظهر في «طلبات الاعتماد» وفي مستنداتك. قد يختلف رقم التسلسل عن المعاينة.',
-                'Send the request now. Once approved, the code is made in your name and appears in “Approvals” and your documents. The serial may differ from this preview.')}</p>
-              <label htmlFor="gen-note" className="label mt-4">{t('ملاحظة للمعتمِد (اختياري)', 'Note for the approver (optional)')}</label>
+              <p className="font-semibold text-ink">{t('حجز الرمز وبدء مسار الاعتماد', 'Reserve the code and start its workflow')}</p>
+              <p className="text-sm text-text-muted mt-1">{t('يُحجز الرمز باسمك الآن ليُكتب في المستند. بعدها تملأ النموذج أو ترفع المستند وترسله.',
+                'The code is reserved in your name now so it can go in the document. Then you fill the form or upload the document and send it.')}</p>
+              <FlowPath confidential={confidential} t={tValue} direct={confidentialDirect} />
+              <label htmlFor="gen-note" className="label mt-4">{t('ملاحظة للمراجعين (اختياري)', 'Note for the reviewers (optional)')}</label>
               <textarea id="gen-note" className="field !min-h-20" rows={2} maxLength={500} value={note} onChange={e => setNote(e.target.value)}
                 placeholder={t('لماذا تحتاج هذا المستند؟', 'Why do you need this document?')} />
               <div className="mt-4 flex flex-col-reverse sm:flex-row gap-2 sm:gap-3">
                 <button type="button" onClick={() => setPreviewCode('')} disabled={loading} className="btn btn-quiet sm:min-w-32">
                   {t('إلغاء', 'Cancel')}
                 </button>
-                <button type="button" onClick={sendRequest} disabled={loading} className="btn btn-primary flex-1">
+                <button type="button" onClick={startFlow} disabled={loading} className="btn btn-primary flex-1">
                   <Send className="w-4 h-4" aria-hidden="true" />
-                  {loading ? t('جار الإرسال...', 'Sending...') : t('إرسال للاعتماد', 'Send for approval')}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {state === 'requested' && (
-            <div className="sheet mt-4 p-5 fade-in">
-              <p className="font-semibold text-ink">{t('أُرسل طلبك للاعتماد', 'Your request was sent for approval')}</p>
-              <p className="text-sm text-text-muted mt-1">{t('تتابع حالة الطلب من صفحة «طلبات الاعتماد». عند الاعتماد تجد الرمز هناك وفي مستنداتك.',
-                'Follow it on the “Approvals” page. Once approved, the code is there and in your documents.')}</p>
-              <div className="mt-4 flex flex-col sm:flex-row gap-2 sm:gap-3">
-                <Link to="/codes/requests" className="btn btn-primary flex-1"><Clock className="w-4 h-4" aria-hidden="true" />{t('طلبات الاعتماد', 'Approvals')}</Link>
-                <button type="button" onClick={startOver} className="btn btn-quiet flex-1">
-                  <RotateCcw className="w-4 h-4" aria-hidden="true" />{t('طلب أو رمز آخر', 'Another code')}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {state === 'preview' && !needsApproval && (
-            <div className="sheet mt-4 p-5 fade-in">
-              <p className="font-semibold text-ink">{t('هل تريد اعتماد هذا الرمز وحفظه؟', 'Do you want to approve and save this code?')}</p>
-              <p className="text-sm text-text-muted mt-1">{t('بعد الحفظ يصبح الرمز مسجلا باسمك ولا يعطى لمستند آخر.', 'Once saved, the code is registered to you and never given to another document.')}</p>
-              <div className="mt-4 flex flex-col-reverse sm:flex-row gap-2 sm:gap-3">
-                <button type="button" onClick={() => setPreviewCode('')} disabled={loading} className="btn btn-quiet sm:min-w-32">
-                  {t('إلغاء', 'Cancel')}
-                </button>
-                <button type="button" onClick={handleConfirm} disabled={loading} className="btn btn-success flex-1">
-                  <Check className="w-4 h-4" aria-hidden="true" />
-                  {loading ? t('جار الحفظ...', 'Saving...') : t('اعتماد وحفظ', 'Approve & save')}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {state === 'saved' && (
-            <div className="sheet mt-4 p-5 fade-in">
-              <p className="font-semibold text-emerald-800">{t('تم إنشاء الرمز وحفظه بنجاح', 'The code was generated and saved')}</p>
-              <p className="text-sm text-text-muted mt-1">{archived
-                ? t('تمت أرشفة هذا الرمز كرسالة صادرة.', 'This code was archived as an outgoing letter.')
-                : t('انسخ الرمز لاستعماله، أو أرشفه مباشرة كرسالة في مجلدك.', 'Copy the code to use it, or archive it straight away as a letter in your folder.')}</p>
-              <div className="mt-4 flex flex-col sm:flex-row gap-2 sm:gap-3">
-                {writable.length > 0 && savedDoc && !archived && (
-                  <button type="button" onClick={() => setArchiving(true)} className="btn btn-primary flex-1">
-                    <Archive className="w-4 h-4" aria-hidden="true" />{t('أرشفة', 'Archive it')}
-                  </button>
-                )}
-                <button type="button" onClick={copyCode} className={`btn ${writable.length > 0 && !archived ? 'btn-quiet' : 'btn-primary'} flex-1`}>
-                  {copied ? <Check className="w-4 h-4" aria-hidden="true" /> : <Copy className="w-4 h-4" aria-hidden="true" />}
-                  {copied ? t('تم النسخ', 'Copied') : t('نسخ الرمز', 'Copy code')}
-                </button>
-                <button
-                  type="button"
-                  onClick={startOver}
-                  className="btn btn-quiet flex-1"
-                >
-                  <RotateCcw className="w-4 h-4" aria-hidden="true" />
-                  {t('إنشاء رمز آخر', 'Generate another')}
+                  {loading ? t('جار الحجز...', 'Reserving...') : t('حجز الرمز والمتابعة', 'Reserve the code & continue')}
                 </button>
               </div>
             </div>
@@ -416,9 +317,6 @@ const CodeGenerator = () => {
           )}
         </section>
       </div>
-      {archiving && savedDoc && (
-        <ArchiveLetter doc={savedDoc} onClose={() => setArchiving(false)} onArchived={() => setArchived(true)} />
-      )}
     </div>
   );
 };

@@ -20,6 +20,8 @@ export type StoredUser = {
   role: string;
   via?: string;
   canCode?: boolean;
+  // Document Control (مراقبة الوثائق) reviews every new code's document.
+  documentControl?: boolean;
 };
 
 export const currentUser = (): StoredUser | null => {
@@ -38,7 +40,7 @@ export const finishSignIn = async (data: { token: string; user: any }) => {
   let user: StoredUser = { ...data.user };
   try {
     const me = await axios.get('/api/users/me', { headers: { Authorization: `Bearer ${data.token}` } });
-    user = { ...user, canCode: !!me.data?.canCode };
+    user = { ...user, canCode: !!me.data?.canCode, documentControl: !!me.data?.documentControl };
   } catch {
     user = { ...user, canCode: user.role === 'ADMIN' };
   }

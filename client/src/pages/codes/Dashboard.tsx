@@ -1,16 +1,20 @@
 import { useEffect, useState, useMemo } from 'react';
 import axios from 'axios';
-import { Archive, FileText, Trash2, Pencil, Check, X, Copy, CheckCircle2, Key, Calendar, Search } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Archive, FileText, Trash2, Pencil, Check, X, Copy, CheckCircle2, Key, Calendar, Search, Lock, Clock } from 'lucide-react';
 import SearchableSelect from '../../components/SearchableSelect';
 import { apiError } from '../../api';
 import { t, locale } from '../../i18n';
 import ArchiveLetter, { useArchiveFolders } from './ArchiveLetter';
+import { stageLabel } from './flow';
 
 const Dashboard = () => {
   const [documents, setDocuments] = useState<any[]>([]);
   const [editing, setEditing] = useState<any>(null);
   const [bumpModal, setBumpModal] = useState<{ id: number, type: 'major' | 'minor' } | null>(null);
   const [copiedId, setCopiedId] = useState<number | null>(null);
+  const [bumpConfidential, setBumpConfidential] = useState(false);
+  const navigate = useNavigate();
   const [archivingDoc, setArchivingDoc] = useState<any>(null);
   const { writable } = useArchiveFolders();
   const [search, setSearch] = useState('');
@@ -35,16 +39,14 @@ const Dashboard = () => {
   const confirmBump = async () => {
     if (!bumpModal) return;
     try {
-      const res = await axios.post(`/api/documents/${bumpModal.id}/bump-version`, { type: bumpModal.type }, {
+      const res = await axios.post(`/api/documents/${bumpModal.id}/bump-version`, { type: bumpModal.type, confidential: bumpConfidential }, {
         headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
       });
       setBumpModal(null);
-      if (res.data?.pending) {
-        // Not this person's T level: the new version waits for approval.
-        window.dispatchEvent(new Event('code-requests-changed'));
-        alert(t('هذا المستوى يحتاج اعتماد مدير النظام: أُرسل طلب الإصدار الجديد، وتتابعه من «طلبات الاعتماد».',
-          'This T level needs the main admin’s approval: the new-version request was sent. Follow it under “Approvals”.'));
-      }
+      setBumpConfidential(false);
+      // The new version is reserved and goes through its own workflow.
+      window.dispatchEvent(new Event('code-requests-changed'));
+      if (res.data?.request?.id) return navigate(`/codes/requests/${res.data.request.id}`);
       fetchDocs();
     } catch (err) {
       setBumpModal(null);
@@ -151,17 +153,25 @@ const Dashboard = () => {
       </>
     ) : (
       <>
-        {doc.archiveRecordId ? (
-          <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 px-1.5" title={t('مؤرشف كرسالة صادرة', 'Archived as an outgoing letter')}>
-            <Archive className="w-4 h-4" aria-hidden="true" />{t('مؤرشف', 'Archived')}
+        {doc.status === 'VOID' ? (
+          <span className="text-xs font-semibold text-slate-500 px-1.5">{t('ملغى', 'Cancelled')}</span>
+        ) : doc.request && doc.status === 'DRAFT' ? (
+          <Link to={`/codes/requests/${doc.request.id}`} className="inline-flex items-center gap-1 rounded-full bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200 px-2.5 py-1 text-xs font-bold hover:bg-amber-100">
+            <Clock className="w-3.5 h-3.5" aria-hidden="true" />{stageLabel({ stage: doc.request.stage, reason: null })}
+          </Link>
+        ) : doc.archiveRecordId ? (
+          <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 px-1.5" title={t('مؤرشف', 'Archived')}>
+            {doc.request?.confidential ? <Lock className="w-4 h-4" aria-hidden="true" /> : <Archive className="w-4 h-4" aria-hidden="true" />}{t('مؤرشف', 'Archived')}
           </span>
-        ) : writable.length > 0 && (isAdmin || doc.creatorId === currentUser?.id) && (
+        ) : !doc.request && writable.length > 0 && (isAdmin || doc.creatorId === currentUser?.id) && (
           <button onClick={() => setArchivingDoc(doc)} className="btn btn-sm btn-quiet !px-2.5" title={t('أرشفة الرمز كرسالة في مجلدك', 'Archive the code as a letter in your folder')}>
             <Archive className="w-4 h-4" aria-hidden="true" />{t('أرشفة', 'Archive')}
           </button>
         )}
-        <button onClick={() => setBumpModal({ id: doc.id, type: 'minor' })} className="btn btn-sm btn-quiet !px-2.5 code-mono" title={t('مراجعة فرعية (+0.1)', 'Minor revision (+0.1)')}>+R</button>
-        <button onClick={() => setBumpModal({ id: doc.id, type: 'major' })} className="btn btn-sm !px-2.5 code-mono bg-iph-gold-cream text-seal-text ring-1 ring-iph-gold-light hover:bg-iph-gold-dark hover:text-white" title={t('إصدار رئيسي (+1.0)', 'Major version (+1.0)')}>+V</button>
+        {doc.status === 'ACTIVE' && <>
+          <button onClick={() => setBumpModal({ id: doc.id, type: 'minor' })} className="btn btn-sm btn-quiet !px-2.5 code-mono" title={t('مراجعة فرعية (+0.1)', 'Minor revision (+0.1)')}>+R</button>
+          <button onClick={() => setBumpModal({ id: doc.id, type: 'major' })} className="btn btn-sm !px-2.5 code-mono bg-iph-gold-cream text-seal-text ring-1 ring-iph-gold-light hover:bg-iph-gold-dark hover:text-white" title={t('إصدار رئيسي (+1.0)', 'Major version (+1.0)')}>+V</button>
+        </>}
         {isAdmin && (
           <span className="reveal flex items-center">
             <span className="w-px h-5 bg-rule mx-1" aria-hidden="true" />
@@ -205,11 +215,18 @@ const Dashboard = () => {
                 ? t('تأكيد إنشاء إصدار رئيسي', 'Confirm Version Bump')
                 : t('تأكيد إنشاء مراجعة فرعية', 'Confirm Revision Bump')}
             </h3>
-            <p className="text-slate-600 mb-6 text-sm leading-relaxed">
+            <p className="text-slate-600 mb-4 text-sm leading-relaxed">
               {bumpModal.type === 'major'
-                ? t('هل أنت متأكد من إنشاء إصدار رئيسي جديد (+1.0) لهذا المستند؟ سيُنشأ رمز مستند جديد.', 'Are you sure you want to create a new Major Version (+1.0) for this document? This action will generate a new document code.')
-                : t('هل أنت متأكد من إنشاء مراجعة فرعية جديدة (+0.1) لهذا المستند؟ سيُنشأ رمز مستند جديد.', 'Are you sure you want to create a new Minor Revision (+0.1) for this document? This action will generate a new document code.')}
+                ? t('يُحجز رمز الإصدار الرئيسي الجديد (+1.0) ويبدأ مسار اعتماده: ترفق المستند وترسله.', 'The new Major Version code (+1.0) is reserved and its workflow starts: you attach the document and send it.')
+                : t('يُحجز رمز المراجعة الفرعية الجديدة (+0.1) ويبدأ مسار اعتمادها: ترفق المستند وترسله.', 'The new Minor Revision code (+0.1) is reserved and its workflow starts: you attach the document and send it.')}
             </p>
+            <label className="flex items-start gap-3 rounded-xl border border-rule bg-paper/60 px-4 py-3 mb-6 cursor-pointer has-[:checked]:border-rose-300 has-[:checked]:bg-rose-50/60">
+              <input type="checkbox" className="mt-1 h-4 w-4 accent-rose-700" checked={bumpConfidential} onChange={e => setBumpConfidential(e.target.checked)} />
+              <span>
+                <span className="flex items-center gap-1.5 font-semibold text-ink text-sm"><Lock className="w-4 h-4 text-rose-700" aria-hidden="true" />{t('مستند سري', 'Confidential document')}</span>
+                <span className="block text-xs text-text-muted mt-0.5">{t('لا يمر بمراقبة الوثائق ويراه صاحب الطلب والمعتمِد فقط.', 'Skips Document Control; only the requester and the approver see it.')}</span>
+              </span>
+            </label>
             <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
               <button onClick={() => setBumpModal(null)} className="btn btn-quiet">{t('إلغاء', 'Cancel')}</button>
               <button onClick={confirmBump} className="btn btn-primary">{t('تأكيد', 'Confirm')}</button>
@@ -277,7 +294,7 @@ const Dashboard = () => {
                     </div>
                   ) : (
                     <>
-                      <p className="code-mono text-[15px] text-ink break-all">{doc.code}</p>
+                      <p className={`code-mono text-[15px] break-all ${doc.status === 'VOID' ? 'text-slate-400 line-through' : 'text-ink'}`}>{doc.code}</p>
                       <p className="text-sm text-slate-700 mt-1">{doc.title}</p>
                     </>
                   )}
@@ -326,7 +343,7 @@ const Dashboard = () => {
                             onChange={e => setEditing({...editing, code: e.target.value})}
                           />
                         ) : (
-                          <span className="code-mono text-[13px] text-ink whitespace-nowrap">{doc.code}</span>
+                          <span className={`code-mono text-[13px] whitespace-nowrap ${doc.status === 'VOID' ? 'text-slate-400 line-through' : 'text-ink'}`}>{doc.code}</span>
                         )}
                         {copyButton(doc)}
                       </div>
