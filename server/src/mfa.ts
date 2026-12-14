@@ -104,10 +104,13 @@ export function registerMfa(
   const key = keyFor(jwtSecret);
   const failed = new Map<number, { count: number; until: number }>();
 
-  /** The main admin and every folder owner must use two-step sign-in. */
-  const requiresMfa = async (user: { id: number; role: string }) =>
+  /** The main admin and every folder owner may manage users. */
+  const managesUsers = async (user: { id: number; role: string }) =>
     user.role === "ADMIN" ||
     (await prisma.archiveFolder.count({ where: { ownerId: user.id, deletedAt: null } })) > 0;
+
+  /** Everyone who signs in with a password uses two-step sign-in (password + authenticator app). */
+  const requiresMfa = async (_user: { id: number; role: string }) => true;
 
   /** Short-lived token proving the password was correct; only good for the MFA step. */
   const mfaTokenFor = (userId: number) =>
@@ -182,5 +185,5 @@ export function registerMfa(
     res.json(issueSession(user));
   });
 
-  return { requiresMfa, mfaTokenFor };
+  return { requiresMfa, managesUsers, mfaTokenFor };
 }

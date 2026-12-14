@@ -131,7 +131,7 @@ app.post("/api/auth/login", async (req, res) => {
     if (microsoftEnabled() && user.role !== "ADMIN") {
       return res.status(400).json({ error: say(req, "استخدم زر «الدخول بحساب Microsoft»", "Use the 'Sign in with Microsoft' button"), code: "USE_MICROSOFT" });
     }
-    // Admins and folder owners continue to the authenticator step.
+    // Everyone continues to the authenticator step.
     if (await mfa.requiresMfa(user)) {
       return res.json({ mfa: user.totpEnabled ? "verify" : "setup", mfaToken: mfa.mfaTokenFor(user.id) });
     }
@@ -173,7 +173,7 @@ registerWorkflowRoutes(app, prisma, authenticate, codesApi, archiveApi, notify);
 
 registerMicrosoft(app, prisma, {
   authenticate,
-  canManageUsers: mfa.requiresMfa, // main admin or folder owner
+  canManageUsers: mfa.managesUsers, // main admin or folder owner
   issueSession: user => issueSession(user, true), // Microsoft did the two-step check
   getLog: () => archiveLog,
 });
